@@ -438,8 +438,13 @@
   /* ── 燒杯（支援雙層油水不互溶、刻度、高光排在液體之後畫） ── */
   O2.beaker = function (c, cx, botY, w, h, o) {
     o = o || {};
-    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const a = o.a == null ? 1 : o.a;
     const x0 = cx - w / 2, x1 = cx + w / 2, topY = botY - h;
+    const lv = o.level == null ? 0.58 : o.level;
+    const wH = Math.max(0, (h - 6) * lv);
+    const wTop = botY - 3 - wH;
+    /* 淡入淡出時（a≈0）不畫，但仍回傳幾何，呼叫端會讀 bk.wTop／bk.topY，回傳 undefined 會讓動畫整個當掉 */
+    if (a <= 0.02) return { x0, x1, topY, botY, wTop };
     c.save(); c.globalAlpha *= Math.min(1, a);
 
     /* 玻璃背底 */
@@ -447,9 +452,6 @@
     W5.rr(c, x0, topY, w, h, 8); c.fill();
 
     /* 下層水溶液 */
-    const lv = o.level == null ? 0.58 : o.level;
-    const wH = Math.max(0, (h - 6) * lv);
-    const wTop = botY - 3 - wH;
     if (wH > 1) {
       c.save();
       W5.rr(c, x0 + 3, topY + 2, w - 6, h - 5, 6); c.clip();
