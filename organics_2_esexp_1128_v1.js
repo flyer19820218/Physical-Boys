@@ -1,0 +1,246 @@
+/* ==================================================================
+   organics_2_esexp_1128_v1.js ｜ 酯化實驗關鍵：熱水浴、冷水油水分層與搧聞（cvs-esexp，960×540）
+   四步：1 加藥與滴濃硫酸 → 2 熱水浴安全加熱 → 3 沿玻棒倒入冷水 → 4 用手搧聞果香
+   嚴格遵守 AGENTS 3.2：滴管按壓用 O2.hand('pinch_three')，搧聞香氣用 O2.hand('open_three')！
+   ================================================================== */
+(function () {
+  'use strict';
+  if (typeof W5 === 'undefined' || typeof O2 === 'undefined') return;
+
+  const COL = W5.COL, TAU = Math.PI * 2;
+  const clamp01 = W5.clamp01, ease = W5.ease, lerp = W5.lerp, seg = W5.seg, hash = W5.hash;
+  const L = O2.L, T = O2.T, P = O2.P;
+  const DUR = [10, 10, 10, 10];
+
+  /* ── 步驟 1：護目鏡＋加乙酸與戊醇＋滴入濃硫酸 ── */
+  function drawStep1(c, s) {
+    const u = s.u, t = s.t, k = s.k;
+    O2.backdrop(c, { bench: 442 });
+    O2.titlePill(c, k, L('1 戴好護目鏡：試管加入乙酸與戊醇，再滴入數滴濃硫酸', '1 Wear Goggles: Mix Acetic Acid & Pentanol, Add Drops of Conc. H₂SO₄'));
+
+    /* 左上護目鏡安全標章 */
+    O2.panel(c, 36, 98, 228, 92, { a: k, col: 'rgba(51,204,153,0.55)' });
+    O2.goggles(c, 98, 146, 0.72, k);
+    T(c, k, L('佩戴護目鏡', 'Goggles On'), 194, 146, COL.green, 20, 'center', false, 126);
+
+    /* 試管架與直立試管 */
+    const tx = 368, ty = 248;
+    c.save(); c.globalAlpha *= k;
+    c.fillStyle = '#5c432c'; c.strokeStyle = O2.INK; c.lineWidth = 2;
+    W5.rr(c, tx - 72, 424, 144, 18, 5); c.fill(); c.stroke();
+    W5.rr(c, tx - 62, 314, 12, 110, 3); c.fill(); c.stroke();
+    W5.rr(c, tx + 50, 314, 12, 110, 3); c.fill(); c.stroke();
+    W5.rr(c, tx - 70, 310, 140, 12, 4); c.fill(); c.stroke();
+    c.restore();
+
+    const fillLv = lerp(0.42, 0.56, ease(seg(u, 1.0, 3.2)));
+    O2.testTube(c, tx, ty, 0, 174, 18, {
+      a: k, fill: fillLv, col: 'rgba(245,228,162,0.58)'
+    });
+
+    /* 滴管＋官方 3D 手（pinch_three）滴入濃硫酸 */
+    const dropAct = seg(u, 0.6, 3.6);
+    const sq = Math.sin(dropAct * Math.PI * 3) > 0 ? Math.sin(dropAct * Math.PI * 3) * 0.7 : 0;
+    O2.dropper(c, tx, ty - 18, sq, 0.72 - 0.25 * dropAct, 'rgba(255,232,120,0.82)', k);
+    O2.hand(c, 'pinch_three', tx + 9, ty - 110, 0.21, { a: k, flipX: true });
+
+    /* 落下的濃硫酸液滴 */
+    if (u > 0.8 && u < 3.5) {
+      const dy = lerp(ty - 14, ty + 88, ((u - 0.8) * 1.4) % 1);
+      c.fillStyle = COL.yellow;
+      c.beginPath(); c.arc(tx, dy, 4.2, 0, TAU); c.fill();
+    }
+
+    /* 右側說明卡 */
+    const aR = ease(seg(u, 1.4, 2.3));
+    O2.panel(c, 524, 118, 400, 296, { a: aR, col: 'rgba(255,224,102,0.55)' });
+    if (aR > 0.02) {
+      T(c, aR, L('試管內的三種藥品', 'Three Reagents in the Tube'), 724, 154, COL.yellow, 23, 'center', false, 368);
+      T(c, aR, L('① 乙酸（冰醋酸）2 mL', '① Glacial acetic acid (2 mL)'), 548, 204, COL.coral, 20, 'left', false, 356);
+      T(c, aR, L('② 戊醇 2 mL（提供醇基）', '② Pentanol (2 mL)'), 548, 246, COL.teal, 20, 'left', false, 356);
+      T(c, aR, L('③ 濃硫酸數滴（強腐蝕・放熱！）', '③ Drops of conc. H₂SO₄ (corrosive!)'), 548, 288, COL.yellow, 20, 'left', false, 356);
+      P(c, ease(seg(u, 2.6, 3.4)), L('輕搖混合均勻，準備隔水加熱', 'Swirl Gently Before Water Bath'), 724, 362, COL.green, 20, 'center', false, 368);
+    }
+
+    O2.caption(c, ease(seg(u, 3.8, 4.6)), L('濃硫酸具強烈脫水性與腐蝕性，操作時必須佩戴護目鏡並小心逐滴加入', 'Concentrated H₂SO₄ is strongly corrosive — wear safety goggles and add it drop by drop'));
+  }
+
+  /* ── 步驟 2：熱水浴（65～75°C）安全均勻加熱 ── */
+  function drawStep2(c, s) {
+    const u = s.u, t = s.t, k = s.k;
+    O2.backdrop(c, { bench: 442 });
+    O2.titlePill(c, k, L('2 為什麼一定要用「熱水浴（隔水加熱）」？', '2 Why Must We Heat in a Hot-Water Bath?'));
+
+    const bkX = 286, bkBot = 442;
+    /* 熱水燒杯＋試管浸在熱水中反應 */
+    O2.beaker(c, bkX, bkBot, 214, 216, {
+      a: k, level: 0.72, colTop: 'rgba(255,158,92,0.38)', col: 'rgba(225,108,62,0.48)',
+      inner: (cc, g) => {
+        /* 熱水上升小氣泡 */
+        cc.strokeStyle = 'rgba(255,238,210,0.68)'; cc.lineWidth = 1.6;
+        for (let i = 0; i < 8; i++) {
+          const ph = (t * 0.7 + i / 8) % 1;
+          const bx = bkX - 78 + hash(i * 11) * 156;
+          const by = g.botY - 8 - ph * 130;
+          cc.beginPath(); cc.arc(bx, by, 2.5 + (i % 2), 0, TAU); cc.stroke();
+        }
+      }
+    });
+
+    /* 斜靠在燒杯內的反應試管 */
+    O2.testTube(c, bkX + 26, 174, 0.16, 224, 17, {
+      a: k, fill: 0.48, col: 'rgba(255,226,118,0.72)', bubbles: true, t
+    });
+
+    /* 水面輕柔水蒸氣 */
+    c.save(); c.globalAlpha *= k * 0.55; c.strokeStyle = '#dceef5'; c.lineWidth = 2.5; c.lineCap = 'round';
+    for (let i = -1; i <= 1; i++) {
+      const sy = 216 - ((t * 24 + i * 15) % 36);
+      c.beginPath(); c.moveTo(bkX - 36 + i * 32, sy + 18); c.quadraticCurveTo(bkX - 28 + i * 32, sy + 9, bkX - 36 + i * 32, sy); c.stroke();
+    }
+    c.restore();
+    P(c, k, L('✔ 熱水浴（約 65～75°C）', '✔ Hot-Water Bath (65–75°C)'), bkX, 132, COL.green, 21, 'center', false, 290);
+
+    /* 右側對比警告卡：禁止直接用酒精燈／本生燈明火燒試管！ */
+    const aR = ease(seg(u, 1.2, 2.1));
+    O2.panel(c, 492, 108, 432, 316, { a: aR, col: 'rgba(255,128,64,0.6)' });
+    if (aR > 0.02) {
+      T(c, aR, L('✘ 嚴禁直接用火焰燒試管！', '✘ NEVER Heat Over an Open Flame!'), 708, 146, COL.red, 23, 'center', false, 398);
+
+      /* 被畫禁止斜線的火焰圖示 */
+      O2.withA(c, aR, () => {
+        const fx = 574, fy = 236;
+        c.fillStyle = '#ff9838';
+        c.beginPath(); c.moveTo(fx - 14, fy + 22); c.quadraticCurveTo(fx, fy - 28, fx + 14, fy + 22); c.fill();
+        c.strokeStyle = COL.red; c.lineWidth = 4.5;
+        c.beginPath(); c.arc(fx, fy, 34, 0, TAU); c.stroke();
+        c.beginPath(); c.moveTo(fx - 24, fy - 24); c.lineTo(fx + 24, fy + 24); c.stroke();
+
+        T(c, 1, L('原因 ①：醇與酯皆「易揮發、易燃」', '① Alcohols & esters are flammable'), 626, 214, COL.yellow, 19, 'left', false, 284);
+        T(c, 1, L('　　　　遇明火極易起火燃燒！', '   Vapours can catch fire!'), 626, 246, COL.coral, 19, 'left', false, 284);
+        T(c, 1, L('原因 ②：隔水加熱受熱均勻、溫和', '② Water bath heats gently & evenly'), 626, 294, COL.green, 19, 'left', false, 284);
+        P(c, ease(seg(u, 2.4, 3.2)), L('加快反應速率又兼顧安全', 'Speeds Reaction Safely'), 708, 376, COL.green, 20, 'center', false, 360);
+      });
+    }
+
+    O2.caption(c, ease(seg(u, 3.6, 4.4)), L('有機溶劑（醇類、酯類）沸點低且易燃，採用「熱水浴」可避免起火並均勻加熱', 'Alcohols and esters are volatile and flammable — a hot-water bath heats evenly without fire risk'));
+  }
+
+  /* ── 步驟 3：沿玻璃棒倒入冷水 → 乙酸戊酯浮在上層！ ── */
+  function drawStep3(c, s) {
+    const u = s.u, t = s.t, k = s.k;
+    O2.backdrop(c, { bench: 442 });
+    O2.titlePill(c, k, L('3 沿玻璃棒倒入冷水：酯類難溶於水、密度比水小 → 浮在上層', '3 Pour Down Glass Rod Into Cold Water: Ester Floats on Top!'));
+
+    const bkX = 336, bkBot = 442, bkW = 210, bkH = 224;
+    const appP = seg(u, 0.20, 0.80);
+    const pourP = seg(u, 0.80, 3.40);
+    const oilGrow = ease(seg(u, 1.05, 3.80));
+
+    const bk = O2.beaker(c, bkX, bkBot, bkW, bkH, {
+      a: k, level: 0.56, oilH: 38 * oilGrow,
+      oilColTop: 'rgba(255,226,102,0.88)', oilCol: 'rgba(232,178,56,0.80)',
+      inner: (cc, g) => {
+        if (pourP > 0.02 && pourP < 0.98) {
+          for (let i = 0; i < 7; i++) {
+            const ph = (t * 1.35 + i / 7) % 1;
+            const dx = bkX + 6 + (hash(i * 9) - 0.5) * 42;
+            const dy = g.waterTop + (1 - ph) * 56;
+            cc.fillStyle = 'rgba(255,224,98,0.86)';
+            cc.beginPath(); cc.arc(dx, dy, 5 - ph * 1.2, 0, TAU); cc.fill();
+          }
+        }
+      }
+    });
+
+    /* 玻璃棒引流與左上方順時針傾倒的反應試管（管底在左上高處、管口右緣緊貼玻棒、水平液面面積守恆！） */
+    const rod = { tx: bkX - 60, ty: 150, bx: bkX + 30, by: bkBot - 20 };
+    const tubeA = 1 - ease(seg(u, 3.65, 4.30));
+    if (tubeA > 0.02) {
+      O2.pourAlongRod(c, {
+        rod, uLip: 0.14, kind: 'tube', R: 15, H: 136,
+        fill0: 0.38, fill1: 0.0,
+        approachP: appP, pourP, a: tubeA,
+        from: { x: 186, y: 178, ang: 0.25 },
+        colTop: 'rgba(255,232,120,0.88)', col: 'rgba(232,182,62,0.82)',
+        meniscusCol: 'rgba(255,246,195,0.62)',
+        surfY: bk.wTop - 38 * oilGrow + 2, t
+      });
+      P(c, tubeA, L('反應後混合液', 'Reaction Mixture'), 120, 266, COL.yellow, 18, 'center', false, 184);
+    } else {
+      O2.glassRod(c, rod.tx, rod.ty, rod.bx, rod.by, { a: k });
+    }
+
+    /* 右側雙層解析標示 */
+    const aLab = ease(seg(u, 2.2, 3.1));
+    if (aLab > 0.02) {
+      const oilY = bk.wTop - 19 * oilGrow;
+      const watY = (bk.wTop + bkBot) / 2 + 16;
+      c.save(); c.globalAlpha *= aLab;
+      W5.arrow(c, 504, oilY, bkX + bkW / 2 + 8, oilY, COL.yellow, 3.5, 11);
+      W5.arrow(c, 504, watY, bkX + bkW / 2 + 8, watY, COL.teal, 3.5, 11);
+      c.restore();
+
+      P(c, aLab, L('上層：乙酸戊酯（油狀・香蕉果香）', 'Top: Pentyl Acetate (Oily · Fruity)'), 720, oilY, COL.yellow, 20, 'center', false, 404);
+      P(c, aLab, L('下層：水（溶掉未反應的酸與硫酸）', 'Bottom: Water (Dissolves Leftover Acid)'), 720, watY, COL.teal, 20, 'center', false, 404);
+      P(c, ease(seg(u, 3.2, 4.0)), L('加水目的：分離出上層酯，果香不被酸味蓋住！', 'Water Separates Ester So Aroma Stands Out!'), 720, 156, COL.green, 19, 'center', false, 408);
+    }
+
+    O2.caption(c, ease(seg(u, 4.0, 4.8)), L('反應後倒入冷水：酸與硫酸溶入下層水中，難溶且比水輕的「酯類」浮在上層形成油狀層', 'In cold water, leftover acid dissolves below while the insoluble, lighter ester floats on top'));
+  }
+
+  /* ── 步驟 4：官方 3D 手（open_three）在杯口輕輕搧聞果香 ── */
+  function drawStep4(c, s) {
+    const u = s.u, t = s.t, k = s.k;
+    O2.backdrop(c, { bench: 442 });
+    O2.titlePill(c, k, L('4 聞化學藥品氣味的標準動作：用手在杯口輕輕「搧聞」！', '4 Safe Lab Technique: Gently Waft the Scent Toward You!'));
+
+    const bkX = 316, bkBot = 442;
+    const bk = O2.beaker(c, bkX, bkBot, 216, 224, {
+      a: k, level: 0.56, oilH: 38,
+      oilColTop: 'rgba(255,226,102,0.88)', oilCol: 'rgba(232,178,56,0.80)'
+    });
+
+    /* 金黃色果香分子波紋由酯層往右上方飄送 */
+    c.save(); c.globalAlpha *= k;
+    for (let i = 0; i < 6; i++) {
+      const ph = (t * 0.55 + i / 6) % 1;
+      const wx = lerp(bkX - 24, bkX + 158, ph);
+      const wy = lerp(bk.topY + 6, 118, ph) + Math.sin(ph * 8 + i) * 10;
+      c.strokeStyle = `rgba(255,224,102,${(1 - ph) * 0.78})`;
+      c.lineWidth = 3; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(wx - 14, wy + 4); c.quadraticCurveTo(wx, wy - 7, wx + 14, wy + 4);
+      c.stroke();
+    }
+    c.restore();
+
+    /* 官方 3D 手（open_three）在燒杯口上方柔和左右搧動（AGENTS 3.2） */
+    const sweep = Math.sin(t * 4.2);
+    const hx = bkX + 34 + sweep * 36;
+    const hy = bk.topY - 26 + Math.abs(sweep) * 6;
+    O2.hand(c, 'open_three', hx, hy, 0.23, { a: k, rot: sweep * 0.14 });
+
+    /* 右側正確聞味規範卡 */
+    const aR = ease(seg(u, 0.8, 1.7));
+    O2.panel(c, 524, 116, 400, 304, { a: aR, col: 'rgba(51,204,153,0.6)' });
+    if (aR > 0.02) {
+      T(c, aR, L('實驗室聞氣味安全守則', 'Lab Smelling Safety Rule'), 724, 152, COL.green, 23, 'center', false, 368);
+      T(c, aR, L('✔ 手掌在容器口上方輕輕往鼻子搧', '✔ Wave hand gently above rim'), 548, 206, COL.green, 20, 'left', false, 358);
+      T(c, aR, L('✔ 吸入極少量稀釋蒸氣即可辨識香蕉香', '✔ Inhale only a trace of banana scent'), 548, 248, COL.yellow, 20, 'left', false, 358);
+      T(c, aR, L('✘ 嚴禁把鼻子直接湊到杯口猛吸！', '✘ NEVER sniff directly at the mouth!'), 548, 296, COL.red, 20, 'left', false, 358);
+      P(c, ease(seg(u, 2.0, 2.8)), L('避免高濃度有機蒸氣或酸霧嗆傷呼吸道', 'Prevents Inhaling Concentrated Fumes'), 724, 368, COL.teal, 19, 'center', false, 372);
+    }
+
+    O2.caption(c, ease(seg(u, 3.2, 4.0)), L('用手輕輕搧聞，立刻能聞到上層乙酸戊酯散發出的濃郁香蕉果香！', 'Gently wafting brings the unmistakable banana aroma of pentyl acetate floating on top!'));
+  }
+
+  function draw(c, s) {
+    if (s.n === 1) drawStep1(c, s);
+    else if (s.n === 2) drawStep2(c, s);
+    else if (s.n === 3) drawStep3(c, s);
+    else drawStep4(c, s);
+  }
+
+  W5.register('esexp', { canvas: 'cvs-esexp', steps: DUR, draw });
+})();
