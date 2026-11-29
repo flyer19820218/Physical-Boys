@@ -1,7 +1,7 @@
 /* ==================================================================
    organics_2_esexp_1128_v1.js ｜ 酯化實驗關鍵：熱水浴、冷水油水分層與搧聞（cvs-esexp，960×540）
    四步：1 加藥與滴濃硫酸 → 2 熱水浴安全加熱 → 3 沿玻棒倒入冷水 → 4 用手搧聞果香
-   嚴格遵守 AGENTS 3.2：滴管按壓用 O2.hand('pinch_three')，搧聞香氣用 O2.hand('open_three')！
+   手部動畫暫不畫（老師要求），之後再補。
    ================================================================== */
 (function () {
   'use strict';
@@ -188,7 +188,7 @@
     O2.caption(c, ease(seg(u, 4.0, 4.8)), L('反應後倒入冷水：酸與硫酸溶入下層水中，難溶且比水輕的「酯類」浮在上層形成油狀層', 'In cold water, leftover acid dissolves below while the insoluble, lighter ester floats on top'));
   }
 
-  /* ── 步驟 4：官方 3D 手（open_three）在杯口輕輕搧聞果香 ── */
+  /* ── 步驟 4：在杯口輕輕搧聞果香 ── */
   function drawStep4(c, s) {
     const u = s.u, t = s.t, k = s.k;
     O2.backdrop(c, { bench: 442 });
@@ -214,11 +214,16 @@
     }
     c.restore();
 
-    /* 官方 3D 手（open_three）在燒杯口上方柔和左右搧動（AGENTS 3.2） */
+    /* 杯口上方大字「搧聞」＋左右來回的搧動箭頭（手部動畫之後再補） */
     const sweep = Math.sin(t * 4.2);
-    const hx = bkX + 34 + sweep * 36;
-    const hy = bk.topY - 26 + Math.abs(sweep) * 6;
-    O2.hand(c, 'open_three', hx, hy, 0.23, { a: k, rot: sweep * 0.14 });
+    const my = bk.topY - 34;
+    P(c, k, L('搧聞', 'Waft'), bkX, bk.topY - 86, COL.yellow, 40, 'center', false, 200);
+    c.save(); c.globalAlpha *= k * clamp01(0.25 + 0.75 * Math.max(0, sweep));
+    W5.arrow(c, bkX - 70, my, bkX + 70, my, COL.green, 5, 14);
+    c.restore();
+    c.save(); c.globalAlpha *= k * clamp01(0.25 + 0.75 * Math.max(0, -sweep));
+    W5.arrow(c, bkX + 70, my + 22, bkX - 70, my + 22, COL.green, 5, 14);
+    c.restore();
 
     /* 右側正確聞味規範卡 */
     const aR = ease(seg(u, 0.8, 1.7));
