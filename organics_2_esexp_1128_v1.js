@@ -16,7 +16,7 @@
   function slimTube(c, cx, topY, len, r, o) {
     const bot = topY + len;
     const lv = o.level == null ? 0.46 : o.level;
-    const wTop = bot - 3 - (len - 6) * lv;
+    const wTop = bot - 3 - (o.waterH != null ? o.waterH : (len - 6) * lv);
     const geo = { x0: cx - r, x1: cx + r, topY, botY: bot, wTop };
     const a = o.a == null ? 1 : o.a;
     if (a <= 0.02) return geo;
@@ -168,55 +168,59 @@
     O2.caption(c, ease(seg(u, 3.6, 4.4)), L('有機溶劑（醇類、酯類）沸點低且易燃，採用「熱水浴」可避免起火並均勻加熱', 'Alcohols and esters are volatile and flammable — a hot-water bath heats evenly without fire risk'));
   }
 
-  /* ── 步驟 3：沿玻璃棒倒入冷水 → 乙酸戊酯浮在上層！ ── */
+  /* ── 步驟 3：在反應後的試管中，沿玻璃棒倒入冷水 → 水沉在下層、乙酸戊酯浮在上層 ── */
   function drawStep3(c, s) {
     const u = s.u, t = s.t, k = s.k;
     O2.backdrop(c, { bench: 442 });
-    O2.titlePill(c, k, L('3 沿玻璃棒倒入冷水：酯類難溶於水、密度比水小 → 浮在上層', '3 Pour Down Glass Rod Into Cold Water: Ester Floats on Top!'));
+    O2.titlePill(c, k, L('3 沿玻璃棒倒入冷水：酯類難溶於水、密度比水小 → 浮在上層', '3 Pour Cold Water Down a Glass Rod: Ester Floats on Top!'));
 
     const bkX = 336, bkBot = 442, tubeR = 22, tubeLen = 252;
     const appP = seg(u, 0.20, 0.80);
     const pourP = seg(u, 0.80, 3.40);
-    const oilGrow = ease(seg(u, 1.05, 3.80));
+    const settle = ease(seg(u, 3.0, 4.0));
+    const waterH = 130 * ease(pourP);              /* 下層水越倒越高 */
+    const oilH = lerp(70, 34, settle);             /* 反應液：酸溶入水後只剩上層酯 */
 
     const bk = slimTube(c, bkX, bkBot - tubeLen, tubeLen, tubeR, {
-      a: k, level: 0.46, oilH: 34 * oilGrow,
+      a: k, waterH, oilH,
       inner: (cc, g) => {
         if (pourP > 0.02 && pourP < 0.98) {
-          for (let i = 0; i < 7; i++) {
-            const ph = (t * 1.35 + i / 7) % 1;
+          for (let i = 0; i < 6; i++) {
+            const ph = (t * 1.35 + i / 6) % 1;
             const dx = bkX + 4 + (hash(i * 9) - 0.5) * 14;
-            const dy = g.waterTop + (1 - ph) * 56;
-            cc.fillStyle = 'rgba(255,224,98,0.86)';
-            cc.beginPath(); cc.arc(dx, dy, 3.4 - ph * 0.8, 0, TAU); cc.fill();
+            const dy = g.wTop + (1 - ph) * 46;
+            cc.fillStyle = 'rgba(150,215,255,0.9)';
+            cc.beginPath(); cc.arc(dx, dy, 3.2 - ph * 0.8, 0, TAU); cc.fill();
           }
         }
       }
     });
+    const liqTop = bk.wTop - oilH;                 /* 試管內液體最上緣 */
 
-    /* 玻璃棒引流與左上方順時針傾倒的反應試管（管底在左上高處、管口右緣緊貼玻棒、水平液面面積守恆！） */
+    /* 玻璃棒斜靠在試管內；左上方的冷水杯順時針傾倒，杯嘴緊貼玻棒 */
     const rod = { tx: bkX - 18, ty: 150, bx: bkX + 12, by: bkBot - 20 };
-    const tubeA = 1 - ease(seg(u, 3.65, 4.30));
-    if (tubeA > 0.02) {
+    const vesA = 1 - ease(seg(u, 3.65, 4.30));
+    if (vesA > 0.02) {
       O2.pourAlongRod(c, {
-        rod, uLip: 0.14, kind: 'tube', R: 15, H: 136,
-        fill0: 0.38, fill1: 0.0,
-        approachP: appP, pourP, a: tubeA,
-        from: { x: 186, y: 178, ang: 0.25 },
-        colTop: 'rgba(255,232,120,0.88)', col: 'rgba(232,182,62,0.82)',
-        meniscusCol: 'rgba(255,246,195,0.62)',
-        surfY: bk.wTop - 34 * oilGrow + 2, t
+        rod, uLip: 0.14, kind: 'beaker', R: 26, H: 84,
+        fill0: 0.78, fill1: 0.0,
+        approachP: appP, pourP, a: vesA,
+        from: { x: 150, y: 196, ang: 0.2 },
+        colTop: 'rgba(150,215,255,0.9)', col: 'rgba(70,148,214,0.85)',
+        meniscusCol: 'rgba(205,240,255,0.6)',
+        surfY: liqTop + 2, t
       });
-      P(c, tubeA, L('反應後混合液', 'Reaction Mixture'), 120, 266, COL.yellow, 18, 'center', false, 184);
+      P(c, vesA, L('冷水', 'Cold Water'), 110, 300, COL.teal, 20, 'center', false, 150);
     } else {
       O2.glassRod(c, rod.tx, rod.ty, rod.bx, rod.by, { a: k });
     }
+    P(c, k * (1 - ease(seg(u, 2.2, 2.8))), L('試管：反應後混合液', 'Tube: Reaction Mixture'), 214, 420, COL.yellow, 18, 'center', false, 190);
 
     /* 右側雙層解析標示 */
     const aLab = ease(seg(u, 2.2, 3.1));
     if (aLab > 0.02) {
-      const oilY = bk.wTop - 17 * oilGrow;
-      const watY = (bk.wTop + bkBot) / 2 + 16;
+      const oilY = bk.wTop - oilH / 2;
+      const watY = (bk.wTop + bkBot) / 2;
       c.save(); c.globalAlpha *= aLab;
       W5.arrow(c, 504, oilY, bkX + tubeR + 8, oilY, COL.yellow, 3.5, 11);
       W5.arrow(c, 504, watY, bkX + tubeR + 8, watY, COL.teal, 3.5, 11);
@@ -227,7 +231,7 @@
       P(c, ease(seg(u, 3.2, 4.0)), L('加水目的：分離出上層酯，果香不被酸味蓋住！', 'Water Separates Ester So Aroma Stands Out!'), 720, 156, COL.green, 19, 'center', false, 408);
     }
 
-    O2.caption(c, ease(seg(u, 4.0, 4.8)), L('反應後倒入冷水：酸與硫酸溶入下層水中，難溶且比水輕的「酯類」浮在上層形成油狀層', 'In cold water, leftover acid dissolves below while the insoluble, lighter ester floats on top'));
+    O2.caption(c, ease(seg(u, 4.0, 4.8)), L('在反應後的試管中倒入冷水：酸與硫酸溶入下層水中，難溶且比水輕的「酯類」浮在上層形成油狀層', 'Cold water added to the tube: leftover acid dissolves below while the insoluble, lighter ester floats on top'));
   }
 
   /* ── 步驟 4：在杯口輕輕搧聞果香 ── */
