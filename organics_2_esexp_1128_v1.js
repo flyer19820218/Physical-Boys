@@ -38,11 +38,10 @@
       a: k, fill: fillLv, col: 'rgba(245,228,162,0.58)'
     });
 
-    /* 滴管＋官方 3D 手（pinch_three）滴入濃硫酸 */
+    /* 滴管滴入濃硫酸（老師要求不畫手） */
     const dropAct = seg(u, 0.6, 3.6);
     const sq = Math.sin(dropAct * Math.PI * 3) > 0 ? Math.sin(dropAct * Math.PI * 3) * 0.7 : 0;
     O2.dropper(c, tx, ty - 18, sq, 0.72 - 0.25 * dropAct, 'rgba(255,232,120,0.82)', k);
-    O2.hand(c, 'pinch_three', tx + 9, ty - 110, 0.21, { a: k, flipX: true });
 
     /* 落下的濃硫酸液滴 */
     if (u > 0.8 && u < 3.5) {
