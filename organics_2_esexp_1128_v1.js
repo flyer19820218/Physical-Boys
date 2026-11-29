@@ -12,6 +12,49 @@
   const L = O2.L, T = O2.T, P = O2.P;
   const DUR = [10, 10, 10, 10];
 
+  /* ── 細長接收試管（下層水＋上層酯層），回傳 {topY,botY,wTop}，a≈0 也回傳幾何 ── */
+  function slimTube(c, cx, topY, len, r, o) {
+    const bot = topY + len;
+    const lv = o.level == null ? 0.46 : o.level;
+    const wTop = bot - 3 - (len - 6) * lv;
+    const geo = { x0: cx - r, x1: cx + r, topY, botY: bot, wTop };
+    const a = o.a == null ? 1 : o.a;
+    if (a <= 0.02) return geo;
+    const path = () => {
+      c.beginPath();
+      c.moveTo(cx - r, topY); c.lineTo(cx - r, bot - r);
+      c.arc(cx, bot - r, r, Math.PI, 0, true);
+      c.lineTo(cx + r, topY);
+    };
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.fillStyle = 'rgba(185,225,240,0.08)';
+    path(); c.closePath(); c.fill();
+    c.save(); path(); c.closePath(); c.clip();
+    const lg = c.createLinearGradient(0, wTop, 0, bot);
+    lg.addColorStop(0, 'rgba(75,165,235,0.42)'); lg.addColorStop(1, 'rgba(42,118,192,0.58)');
+    c.fillStyle = lg; c.fillRect(cx - r, wTop, r * 2, bot - wTop + 2);
+    const oh = o.oilH || 0;
+    if (oh > 0.5) {
+      const og = c.createLinearGradient(0, wTop - oh, 0, wTop);
+      og.addColorStop(0, 'rgba(255,226,112,0.88)'); og.addColorStop(1, 'rgba(230,180,68,0.80)');
+      c.fillStyle = og; c.fillRect(cx - r, wTop - oh, r * 2, oh);
+      c.fillStyle = 'rgba(255,248,210,0.75)'; c.fillRect(cx - r, wTop - oh, r * 2, 2);
+      c.fillStyle = 'rgba(255,255,255,0.45)'; c.fillRect(cx - r, wTop - 1, r * 2, 1.8);
+    } else {
+      c.fillStyle = 'rgba(215,242,255,0.68)'; c.fillRect(cx - r, wTop, r * 2, 2.2);
+    }
+    if (o.inner) o.inner(c, { wTop: wTop - oh, waterTop: wTop, botY: bot - 3, cx });
+    c.restore();
+    c.strokeStyle = 'rgba(225,244,252,0.88)'; c.lineWidth = 2.6; c.lineJoin = 'round'; c.lineCap = 'round';
+    path(); c.stroke();
+    c.strokeStyle = 'rgba(225,248,255,0.82)'; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(cx, topY, r, r * 0.24, 0, 0, TAU); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.22)';
+    W5.rr(c, cx - r + 4, topY + 10, 3, len - r - 20, 1.5); c.fill();
+    c.restore();
+    return geo;
+  }
+
   /* ── 步驟 1：護目鏡＋加乙酸與戊醇＋滴入濃硫酸 ── */
   function drawStep1(c, s) {
     const u = s.u, t = s.t, k = s.k;
@@ -72,14 +115,14 @@
 
     const bkX = 286, bkBot = 442;
     /* 熱水燒杯＋試管浸在熱水中反應 */
-    O2.beaker(c, bkX, bkBot, 214, 216, {
+    O2.beaker(c, bkX, bkBot, 150, 216, {
       a: k, level: 0.72, colTop: 'rgba(255,158,92,0.38)', col: 'rgba(225,108,62,0.48)',
       inner: (cc, g) => {
         /* 熱水上升小氣泡 */
         cc.strokeStyle = 'rgba(255,238,210,0.68)'; cc.lineWidth = 1.6;
         for (let i = 0; i < 8; i++) {
           const ph = (t * 0.7 + i / 8) % 1;
-          const bx = bkX - 78 + hash(i * 11) * 156;
+          const bx = bkX - 52 + hash(i * 11) * 104;
           const by = g.botY - 8 - ph * 130;
           cc.beginPath(); cc.arc(bx, by, 2.5 + (i % 2), 0, TAU); cc.stroke();
         }
@@ -87,7 +130,7 @@
     });
 
     /* 斜靠在燒杯內的反應試管 */
-    O2.testTube(c, bkX + 26, 174, 0.16, 224, 17, {
+    O2.testTube(c, bkX + 22, 174, 0.16, 224, 12, {
       a: k, fill: 0.48, col: 'rgba(255,226,118,0.72)', bubbles: true, t
     });
 
@@ -131,29 +174,28 @@
     O2.backdrop(c, { bench: 442 });
     O2.titlePill(c, k, L('3 沿玻璃棒倒入冷水：酯類難溶於水、密度比水小 → 浮在上層', '3 Pour Down Glass Rod Into Cold Water: Ester Floats on Top!'));
 
-    const bkX = 336, bkBot = 442, bkW = 210, bkH = 224;
+    const bkX = 336, bkBot = 442, tubeR = 22, tubeLen = 252;
     const appP = seg(u, 0.20, 0.80);
     const pourP = seg(u, 0.80, 3.40);
     const oilGrow = ease(seg(u, 1.05, 3.80));
 
-    const bk = O2.beaker(c, bkX, bkBot, bkW, bkH, {
-      a: k, level: 0.56, oilH: 38 * oilGrow,
-      oilColTop: 'rgba(255,226,102,0.88)', oilCol: 'rgba(232,178,56,0.80)',
+    const bk = slimTube(c, bkX, bkBot - tubeLen, tubeLen, tubeR, {
+      a: k, level: 0.46, oilH: 34 * oilGrow,
       inner: (cc, g) => {
         if (pourP > 0.02 && pourP < 0.98) {
           for (let i = 0; i < 7; i++) {
             const ph = (t * 1.35 + i / 7) % 1;
-            const dx = bkX + 6 + (hash(i * 9) - 0.5) * 42;
+            const dx = bkX + 4 + (hash(i * 9) - 0.5) * 14;
             const dy = g.waterTop + (1 - ph) * 56;
             cc.fillStyle = 'rgba(255,224,98,0.86)';
-            cc.beginPath(); cc.arc(dx, dy, 5 - ph * 1.2, 0, TAU); cc.fill();
+            cc.beginPath(); cc.arc(dx, dy, 3.4 - ph * 0.8, 0, TAU); cc.fill();
           }
         }
       }
     });
 
     /* 玻璃棒引流與左上方順時針傾倒的反應試管（管底在左上高處、管口右緣緊貼玻棒、水平液面面積守恆！） */
-    const rod = { tx: bkX - 60, ty: 150, bx: bkX + 30, by: bkBot - 20 };
+    const rod = { tx: bkX - 18, ty: 150, bx: bkX + 12, by: bkBot - 20 };
     const tubeA = 1 - ease(seg(u, 3.65, 4.30));
     if (tubeA > 0.02) {
       O2.pourAlongRod(c, {
@@ -163,7 +205,7 @@
         from: { x: 186, y: 178, ang: 0.25 },
         colTop: 'rgba(255,232,120,0.88)', col: 'rgba(232,182,62,0.82)',
         meniscusCol: 'rgba(255,246,195,0.62)',
-        surfY: bk.wTop - 38 * oilGrow + 2, t
+        surfY: bk.wTop - 34 * oilGrow + 2, t
       });
       P(c, tubeA, L('反應後混合液', 'Reaction Mixture'), 120, 266, COL.yellow, 18, 'center', false, 184);
     } else {
@@ -173,11 +215,11 @@
     /* 右側雙層解析標示 */
     const aLab = ease(seg(u, 2.2, 3.1));
     if (aLab > 0.02) {
-      const oilY = bk.wTop - 19 * oilGrow;
+      const oilY = bk.wTop - 17 * oilGrow;
       const watY = (bk.wTop + bkBot) / 2 + 16;
       c.save(); c.globalAlpha *= aLab;
-      W5.arrow(c, 504, oilY, bkX + bkW / 2 + 8, oilY, COL.yellow, 3.5, 11);
-      W5.arrow(c, 504, watY, bkX + bkW / 2 + 8, watY, COL.teal, 3.5, 11);
+      W5.arrow(c, 504, oilY, bkX + tubeR + 8, oilY, COL.yellow, 3.5, 11);
+      W5.arrow(c, 504, watY, bkX + tubeR + 8, watY, COL.teal, 3.5, 11);
       c.restore();
 
       P(c, aLab, L('上層：乙酸戊酯（油狀・香蕉果香）', 'Top: Pentyl Acetate (Oily · Fruity)'), 720, oilY, COL.yellow, 20, 'center', false, 404);
@@ -192,20 +234,17 @@
   function drawStep4(c, s) {
     const u = s.u, t = s.t, k = s.k;
     O2.backdrop(c, { bench: 442 });
-    O2.titlePill(c, k, L('4 聞化學藥品氣味的標準動作：用手在杯口輕輕「搧聞」！', '4 Safe Lab Technique: Gently Waft the Scent Toward You!'));
+    O2.titlePill(c, k, L('4 聞化學藥品氣味的標準動作：用手在管口輕輕「搧聞」！', '4 Safe Lab Technique: Gently Waft the Scent Toward You!'));
 
     const bkX = 316, bkBot = 442;
-    const bk = O2.beaker(c, bkX, bkBot, 216, 224, {
-      a: k, level: 0.56, oilH: 38,
-      oilColTop: 'rgba(255,226,102,0.88)', oilCol: 'rgba(232,178,56,0.80)'
-    });
+    const bk = slimTube(c, bkX, bkBot - 252, 252, 22, { a: k, level: 0.46, oilH: 34 });
 
     /* 金黃色果香分子波紋由酯層往右上方飄送 */
     c.save(); c.globalAlpha *= k;
     for (let i = 0; i < 6; i++) {
       const ph = (t * 0.55 + i / 6) % 1;
-      const wx = lerp(bkX - 24, bkX + 158, ph);
-      const wy = lerp(bk.topY + 6, 118, ph) + Math.sin(ph * 8 + i) * 10;
+      const wx = lerp(bkX - 6, bkX + 158, ph);
+      const wy = lerp(bk.topY - 2, 118, ph) + Math.sin(ph * 8 + i) * 10;
       c.strokeStyle = `rgba(255,224,102,${(1 - ph) * 0.78})`;
       c.lineWidth = 3; c.lineCap = 'round';
       c.beginPath();
@@ -216,8 +255,8 @@
 
     /* 杯口上方大字「搧聞」＋左右來回的搧動箭頭（手部動畫之後再補） */
     const sweep = Math.sin(t * 4.2);
-    const my = bk.topY - 34;
-    P(c, k, L('搧聞', 'Waft'), bkX, bk.topY - 86, COL.yellow, 40, 'center', false, 200);
+    const my = bk.topY - 30;
+    P(c, k, L('搧聞', 'Waft'), bkX, bk.topY - 72, COL.yellow, 40, 'center', false, 200);
     c.save(); c.globalAlpha *= k * clamp01(0.25 + 0.75 * Math.max(0, sweep));
     W5.arrow(c, bkX - 70, my, bkX + 70, my, COL.green, 5, 14);
     c.restore();
@@ -236,7 +275,7 @@
       P(c, ease(seg(u, 2.0, 2.8)), L('避免高濃度有機蒸氣或酸霧嗆傷呼吸道', 'Prevents Inhaling Concentrated Fumes'), 724, 368, COL.teal, 19, 'center', false, 372);
     }
 
-    O2.caption(c, ease(seg(u, 3.2, 4.0)), L('用手輕輕搧聞，立刻能聞到上層乙酸戊酯散發出的濃郁香蕉果香！', 'Gently wafting brings the unmistakable banana aroma of pentyl acetate floating on top!'));
+    O2.caption(c, ease(seg(u, 3.2, 4.0)), L('用手在管口輕輕搧聞，立刻能聞到上層乙酸戊酯散發出的濃郁香蕉果香！', 'Gently wafting brings the unmistakable banana aroma of pentyl acetate floating on top!'));
   }
 
   function draw(c, s) {
