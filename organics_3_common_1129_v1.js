@@ -1244,4 +1244,133 @@
   };
 
 
+  /* ── [thermo] 熔融／固化塑膠團（organics_3_thermo 用；路徑畫法同 slimeGoo：封閉多邊形以中點二次曲線圓滑化）
+     o: { a, solid(0 透明熔融 → 1 不透明固體), meltCol, solidCol（#hex）, wrinkle(0..1 皺褶線), ripple(相位), rippleK,
+          shine(0..1 高光位置), seed, lw } ── */
+  O3.thermoMelt = function (c, pts, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a;
+    if (a <= 0.02 || !pts || pts.length < 3) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    pts.forEach(p => { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; });
+    const w = Math.max(2, x1 - x0), h = Math.max(2, y1 - y0);
+    const n = pts.length, sk = clamp01(o.solid || 0);
+    const path = () => {
+      c.beginPath();
+      const pl = pts[n - 1], p0 = pts[0];
+      c.moveTo((pl.x + p0.x) / 2, (pl.y + p0.y) / 2);
+      for (let i = 0; i < n; i++) {
+        const p = pts[i], q = pts[(i + 1) % n];
+        c.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
+      }
+      c.closePath();
+    };
+    const base = O3.mixHex(o.meltCol || '#cdeefa', o.solidCol || '#eef3f2', sk);
+    const lite = O3.mixHex(base, '#ffffff', 0.55);
+    const deep = O3.mixHex(base, '#3d6f80', 0.35);
+    const al = lerp(0.40, 0.97, sk);
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    const g = c.createLinearGradient(x0, y0, x0 + w * 0.3, y1);
+    g.addColorStop(0, W5.rgba(lite, Math.min(1, al + 0.15)));
+    g.addColorStop(0.55, W5.rgba(base, al));
+    g.addColorStop(1, W5.rgba(deep, Math.min(1, al + 0.12)));
+    c.fillStyle = g; path(); c.fill();
+    c.save(); path(); c.clip();
+    /* 內緣厚度暗邊 */
+    c.lineWidth = Math.min(10, Math.max(3, Math.min(w, h) * 0.3));
+    c.strokeStyle = W5.rgba(deep, 0.28 + 0.2 * sk); path(); c.stroke();
+    /* 皺褶線（固態保鮮膜） */
+    const wr = clamp01(o.wrinkle || 0), sd = o.seed || 0;
+    if (wr > 0.02) {
+      c.strokeStyle = 'rgba(255,255,255,' + (0.6 * wr).toFixed(3) + ')'; c.lineWidth = 1.4;
+      for (let i = 0; i < 6; i++) {
+        const bx = x0 + w * (0.12 + 0.76 * hash(sd + i * 4.3)), by = y0 + h * (0.25 + 0.6 * hash(sd + i * 7.9));
+        const len = 10 + 16 * hash(sd + i * 2.2), an = -0.9 + 1.8 * hash(sd + i * 5.1);
+        c.beginPath(); c.moveTo(bx, by);
+        c.quadraticCurveTo(bx + Math.cos(an) * len * 0.5 + 4, by + Math.sin(an) * len * 0.5 - 5, bx + Math.cos(an) * len, by + Math.sin(an) * len);
+        c.stroke();
+      }
+    }
+    /* 漣漪（熔融液面） */
+    const rk = clamp01(o.rippleK || 0);
+    if (rk > 0.02) {
+      const cxp = x0 + w * 0.5, cyp = y0 + h * 0.55, ph = o.ripple || 0;
+      c.lineWidth = 1.5;
+      for (let k = 0; k < 3; k++) {
+        const f = ((ph * 0.45 + k / 3) % 1 + 1) % 1;
+        c.strokeStyle = 'rgba(255,255,255,' + (0.55 * rk * Math.sin(f * Math.PI)).toFixed(3) + ')';
+        c.beginPath(); c.ellipse(cxp, cyp, Math.max(1, w * 0.48 * f), Math.max(1, h * 0.42 * f), 0, 0, TAU); c.stroke();
+      }
+    }
+    /* 流動高光 */
+    const sh = o.shine == null ? 0.3 : o.shine;
+    c.fillStyle = 'rgba(255,255,255,' + (0.62 - 0.2 * sk).toFixed(3) + ')';
+    c.beginPath(); c.ellipse(x0 + w * (0.15 + 0.6 * sh), y0 + Math.min(h * 0.28, 7), Math.max(3, w * 0.13), Math.max(1.4, Math.min(h * 0.12, 4)), -0.12, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.8)';
+    c.beginPath(); c.arc(x0 + w * (0.22 + 0.6 * sh) + w * 0.14, y0 + Math.min(h * 0.3, 7), Math.max(1.4, Math.min(3, h * 0.1)), 0, TAU); c.fill();
+    c.restore();
+    c.lineWidth = o.lw || 2.2; c.lineJoin = 'round';
+    c.strokeStyle = W5.rgba(O3.mixHex('#f2fcff', '#6b5a1c', sk * 0.7), 0.9);
+    path(); c.stroke();
+    c.restore();
+  };
+
+  /* ── [thermo] 熱浪上升波紋（x0～x1 區間、從 yBot 往上升 h；k 為強度 0..1，t 為時間） ── */
+  O3.thermoHeatWaves = function (c, x0, x1, yBot, h, t, k, o) {
+    o = o || {};
+    if (k <= 0.02) return;
+    const n = o.n || 7, col = o.col || '#ffaa78';
+    c.save(); c.lineCap = 'round'; c.lineWidth = o.lw || 2.4;
+    for (let j = 0; j < n; j++) {
+      const x = x0 + (x1 - x0) * (j + 0.5) / n + (hash(j * 3.7) - 0.5) * 18;
+      const p = ((t * 0.55 + hash(j * 7.3)) % 1 + 1) % 1;
+      const yc = yBot - p * h, len = 26 + 14 * hash(j * 1.9);
+      c.strokeStyle = W5.rgba(col, (0.6 * k * Math.sin(p * Math.PI)).toFixed(3));
+      c.beginPath();
+      for (let q = 0; q <= 8; q++) {
+        const yy = yc + len / 2 - q * len / 8;
+        const xx = x + (3 + 3 * k) * Math.sin(yy * 0.14 + t * 4 + j);
+        q ? c.lineTo(xx, yy) : c.moveTo(xx, yy);
+      }
+      c.stroke();
+    }
+    c.restore();
+  };
+
+  /* ── [thermo] 直立玻璃溫度計（k=0..1 液柱高度；hot=0..1 液柱由橘紅轉亮紅；o.marks=[k...] 畫刻度強調線） ── */
+  O3.thermoThermometer = function (c, x, yTop, yBot, k, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const tw = o.w || 18, br = tw * 0.95;
+    const yb = yBot - br, top = yTop + tw / 2, kk = clamp01(k);
+    const liq = O3.mixHex('#ff8f5a', '#ff3d3d', clamp01(o.hot == null ? kk : o.hot));
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    W5.glow(c, x, yb, br * 2.2, liq, 0.18 + 0.25 * kk);
+    /* 玻璃管 */
+    c.fillStyle = 'rgba(220,240,248,0.16)'; c.strokeStyle = 'rgba(225,246,255,0.85)'; c.lineWidth = 2.4;
+    W5.rr(c, x - tw / 2, yTop, tw, yb - yTop, tw / 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(x, yb, br, 0, TAU); c.fill(); c.stroke();
+    /* 刻度 */
+    c.strokeStyle = 'rgba(246,243,234,0.55)'; c.lineWidth = 1.5;
+    for (let i = 0; i <= 10; i++) {
+      const yy = lerp(yb - br - 6, top + 4, i / 10);
+      c.beginPath(); c.moveTo(x + tw / 2 + 3, yy); c.lineTo(x + tw / 2 + (i % 5 ? 9 : 15), yy); c.stroke();
+    }
+    (o.marks || []).forEach(m => {
+      const yy = lerp(yb - br - 6, top + 4, m);
+      c.strokeStyle = COL.yellow; c.lineWidth = 2.6;
+      c.beginPath(); c.moveTo(x - tw / 2 - 6, yy); c.lineTo(x + tw / 2 + 18, yy); c.stroke();
+    });
+    /* 液柱與液泡 */
+    const yl = lerp(yb - br - 6, top + 4, kk);
+    c.fillStyle = liq;
+    W5.rr(c, x - tw * 0.22, yl, tw * 0.44, yb - yl, tw * 0.2); c.fill();
+    c.beginPath(); c.arc(x, yb, br - 4, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.55)';
+    c.beginPath(); c.ellipse(x - br * 0.35, yb - br * 0.35, br * 0.25, br * 0.15, -0.6, 0, TAU); c.fill();
+    c.fillRect(x - tw * 0.36, yTop + 8, 2.4, yb - yTop - br - 8);
+    c.restore();
+  };
+
+
 })(window);
