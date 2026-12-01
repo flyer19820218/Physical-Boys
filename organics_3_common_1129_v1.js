@@ -1373,4 +1373,52 @@
   };
 
 
+  /* ── [burnfib] 白瓷承接小盤（側視；rimY 為盤口橢圓中心 y，盤底剛好落在 rimY + w*0.1 + 4） ── */
+  O3.burnfibDish = function (c, cx, rimY, w, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const rx = w / 2, ry = Math.max(4, w * 0.075), depth = w * 0.1;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    /* 桌面陰影 */
+    c.fillStyle = 'rgba(11,26,21,0.45)';
+    c.beginPath(); c.ellipse(cx, rimY + depth + 4, rx * 0.8, 4.5, 0, 0, TAU); c.fill();
+    /* 圈足 */
+    c.fillStyle = '#c9d1cd'; c.strokeStyle = 'rgba(11,26,21,0.7)'; c.lineWidth = 1.6;
+    W5.rr(c, cx - rx * 0.42, rimY + depth - 1, rx * 0.84, 5, 2); c.fill(); c.stroke();
+    /* 盤身外側 */
+    const g = c.createLinearGradient(cx - rx, 0, cx + rx, 0);
+    g.addColorStop(0, '#b9c3bf'); g.addColorStop(0.35, '#f4f6f3'); g.addColorStop(1, '#a9b4af');
+    c.fillStyle = g;
+    c.beginPath(); c.ellipse(cx, rimY, rx, depth, 0, 0, Math.PI); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(11,26,21,0.55)'; c.lineWidth = 1.8; c.stroke();
+    /* 盤內面 */
+    const gi = c.createRadialGradient(cx, rimY + ry * 0.3, 2, cx, rimY, rx);
+    gi.addColorStop(0, '#e9eeeb'); gi.addColorStop(0.75, '#d3dbd7'); gi.addColorStop(1, '#aeb9b4');
+    c.fillStyle = gi;
+    c.beginPath(); c.ellipse(cx, rimY, rx, ry, 0, 0, TAU); c.fill();
+    c.strokeStyle = '#f7f9f7'; c.lineWidth = 2.2; c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.55)';
+    c.beginPath(); c.ellipse(cx - rx * 0.45, rimY + depth * 0.45, rx * 0.16, 2.2, -0.08, 0, TAU); c.fill();
+    c.restore();
+  };
+
+  /* ── [burnfib] 火柴（頭端在 hx,hy；木柄沿 ang 方向延伸 len；fk 0..1 火焰大小；burnt 0..1 頭端燒黑） ── */
+  O3.burnfibMatch = function (c, hx, hy, ang, len, t, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const fk = clamp01(o.fk || 0), burnt = clamp01(o.burnt || 0);
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.lineCap = 'round';
+    const ex = hx + Math.cos(ang) * len, ey = hy + Math.sin(ang) * len;
+    c.strokeStyle = O3.INK; c.lineWidth = 7.5;
+    c.beginPath(); c.moveTo(hx, hy); c.lineTo(ex, ey); c.stroke();
+    c.strokeStyle = '#e2c08a'; c.lineWidth = 4.2;
+    c.beginPath(); c.moveTo(hx, hy); c.lineTo(ex, ey); c.stroke();
+    c.fillStyle = O3.mixHex('#d8483a', '#2a211c', burnt); c.strokeStyle = O3.INK; c.lineWidth = 1.8;
+    c.beginPath(); c.ellipse(hx, hy, 6.5, 5, ang, 0, TAU); c.fill(); c.stroke();
+    c.restore();
+    if (fk > 0.02) O3.flame(c, hx, hy + 2, 26 * fk, t, { a, seed: 7, w: 9 * fk + 2 });
+  };
+
+
 })(window);
