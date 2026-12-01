@@ -1421,4 +1421,97 @@
   };
 
 
+
+  /* ── [natural] 水分子 H₂O（V 形：O 珊瑚紅＋兩個 H 米白；ang＝兩個 H 所朝的方向；r＝O 半徑） ── */
+  O3.naturalWater = function (c, x, y, r, ang, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const hr = r * 0.62, d = r * 1.02;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    if (o.glow) W5.glow(c, x, y, r * 2.6, o.glow, 0.5);
+    [-0.91, 0.91].forEach(da => {
+      const hx = x + Math.cos(ang + da) * d, hy = y + Math.sin(ang + da) * d;
+      W5.ball(c, hx, hy, hr, '#f6f3ea');
+      c.lineWidth = 1.3; c.strokeStyle = '#6d7a74';
+      c.beginPath(); c.arc(hx, hy, hr, 0, TAU); c.stroke();
+    });
+    W5.ball(c, x, y, r, '#ff5d4d');
+    c.lineWidth = 1.5; c.strokeStyle = '#5a1612';
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
+    c.restore();
+  };
+
+  /* ── [natural] 氫氧根離子 OH⁻（O 珊瑚紅＋一個 H；旁邊帶「−」電荷小圓章；淡紫光暈代表鹼） ── */
+  O3.naturalHydroxide = function (c, x, y, r, ang, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    W5.glow(c, x, y, r * 2.8, o.glow || '#b69cff', o.glowA == null ? 0.45 : o.glowA);
+    const hx = x + Math.cos(ang) * r * 1.05, hy = y + Math.sin(ang) * r * 1.05, hr = r * 0.62;
+    W5.ball(c, hx, hy, hr, '#f6f3ea');
+    c.lineWidth = 1.3; c.strokeStyle = '#6d7a74';
+    c.beginPath(); c.arc(hx, hy, hr, 0, TAU); c.stroke();
+    W5.ball(c, x, y, r, '#ff5d4d');
+    c.lineWidth = 1.5; c.strokeStyle = '#5a1612';
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
+    /* 負電荷章 */
+    const ba = ang + Math.PI * 0.72, bx = x + Math.cos(ba) * r * 1.2, by = y + Math.sin(ba) * r * 1.2, br = Math.max(4, r * 0.52);
+    c.fillStyle = '#0b1a15'; c.strokeStyle = o.glow || '#b69cff'; c.lineWidth = 1.6;
+    c.beginPath(); c.arc(bx, by, br, 0, TAU); c.fill(); c.stroke();
+    c.strokeStyle = '#f6f3ea'; c.lineWidth = Math.max(1.6, br * 0.38); c.lineCap = 'round';
+    c.beginPath(); c.moveTo(bx - br * 0.5, by); c.lineTo(bx + br * 0.5, by); c.stroke();
+    c.restore();
+  };
+
+  /* ── [natural] 吸引力虛線（分子間吸引示意；由 x0,y0 往 x1,y1 長出，k 0..1；虛線隨 t 流動） ── */
+  O3.naturalAttract = function (c, x0, y0, x1, y1, k, t, o) {
+    o = o || {};
+    const kk = clamp01(k);
+    if (kk <= 0.02) return;
+    const ex = lerp(x0, x1, ease(kk)), ey = lerp(y0, y1, ease(kk));
+    c.save(); c.globalAlpha *= Math.min(1, kk * 1.5) * (o.a == null ? 1 : o.a);
+    c.lineCap = 'round';
+    c.setLineDash([4, 4]); c.lineDashOffset = -((t || 0) * 16 % 8);
+    c.strokeStyle = 'rgba(11,26,21,0.85)'; c.lineWidth = (o.lw || 2.4) + 2.4;
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(ex, ey); c.stroke();
+    c.strokeStyle = o.col || COL.yellow; c.lineWidth = o.lw || 2.4;
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(ex, ey); c.stroke();
+    c.restore();
+  };
+
+  /* ── [natural] 玻璃滴管（尖端在 x,y 朝下；o.sq 0..1 橡皮頭擠壓；o.fill 0..1 管內液量；o.liq 液色） ── */
+  O3.naturalDropper = function (c, x, y, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const sq = clamp01(o.sq || 0), fl = clamp01(o.fill == null ? 0.5 : o.fill);
+    const tubeTop = y - 112, neckY = y - 30;
+    const glass = () => {
+      c.beginPath();
+      c.moveTo(x - 2.2, y); c.lineTo(x - 7.5, neckY); c.lineTo(x - 7.5, tubeTop);
+      c.lineTo(x + 7.5, tubeTop); c.lineTo(x + 7.5, neckY); c.lineTo(x + 2.2, y); c.closePath();
+    };
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.fillStyle = 'rgba(200,235,248,0.16)'; glass(); c.fill();
+    if (fl > 0.01) {
+      c.save(); glass(); c.clip();
+      const ly = lerp(y, tubeTop, fl);
+      c.fillStyle = o.liq || 'rgba(90,190,245,0.75)';
+      c.fillRect(x - 9, ly, 18, y - ly + 1);
+      c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(x - 7.5, ly, 15, 1.6);
+      c.restore();
+    }
+    c.lineWidth = 2.2; c.strokeStyle = 'rgba(225,246,255,0.88)'; c.lineJoin = 'round'; glass(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.42)'; c.fillRect(x - 5, tubeTop + 6, 2.2, neckY - tubeTop - 10);
+    /* 橡皮頭（擠壓時變扁變寬） */
+    const bw = 13 * (1 + 0.28 * sq), bh = 26 * (1 - 0.3 * sq), by = tubeTop - 6 - bh;
+    c.fillStyle = '#7a2a24'; W5.rr(c, x - 10, tubeTop - 8, 20, 10, 3); c.fill();
+    const g = c.createLinearGradient(x - bw, 0, x + bw, 0);
+    g.addColorStop(0, '#a8352c'); g.addColorStop(0.4, '#e25c4e'); g.addColorStop(1, '#8a2a22');
+    c.fillStyle = g; c.strokeStyle = '#4a1410'; c.lineWidth = 1.8;
+    c.beginPath(); c.ellipse(x, by + bh * 0.55, bw, bh * 0.62, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    c.beginPath(); c.ellipse(x - bw * 0.4, by + bh * 0.4, bw * 0.22, bh * 0.25, -0.3, 0, TAU); c.fill();
+    c.restore();
+  };
+
 })(window);
