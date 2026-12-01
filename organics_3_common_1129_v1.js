@@ -1163,4 +1163,85 @@
     return { P, ox, oy, ang: targetAng };
   };
 
+  /* ── [slime] 半透明史萊姆凝膠（organics_3_slime 用；pts 為封閉多邊形頂點，以中點二次曲線圓滑化）
+     o: { a, lw, bubbles:n, seed, shine(相位), hls:[{x,y,rx,ry,rot,a}] 自訂高光（給了就不畫預設高光） } ── */
+  O3.slimeGoo = function (c, pts, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a;
+    if (a <= 0.02 || !pts || pts.length < 3) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    pts.forEach(p => { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; });
+    const w = Math.max(2, x1 - x0), h = Math.max(2, y1 - y0);
+    const n = pts.length;
+    const path = () => {
+      c.beginPath();
+      const pl = pts[n - 1], p0 = pts[0];
+      c.moveTo((pl.x + p0.x) / 2, (pl.y + p0.y) / 2);
+      for (let i = 0; i < n; i++) {
+        const p = pts[i], q = pts[(i + 1) % n];
+        c.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
+      }
+      c.closePath();
+    };
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    const g = c.createRadialGradient(x0 + w * 0.38, y0 + h * 0.3, 2, x0 + w * 0.5, y0 + h * 0.5, Math.max(w, h) * 0.72);
+    g.addColorStop(0, 'rgba(206,255,236,0.74)');
+    g.addColorStop(0.5, 'rgba(118,232,200,0.60)');
+    g.addColorStop(1, 'rgba(46,176,168,0.80)');
+    c.fillStyle = g; path(); c.fill();
+    c.save(); path(); c.clip();
+    c.lineWidth = Math.min(14, Math.max(4, Math.min(w, h) * 0.32));
+    c.strokeStyle = 'rgba(22,120,112,0.30)'; path(); c.stroke();
+    const nb = o.bubbles || 0, sd = o.seed || 0;
+    c.strokeStyle = 'rgba(255,255,255,0.42)'; c.lineWidth = 1.2;
+    for (let i = 0; i < nb; i++) {
+      const bx = x0 + w * (0.15 + 0.7 * hash(sd + i * 3.1)), by = y0 + h * (0.2 + 0.65 * hash(sd + i * 5.7));
+      const br = 1.6 + 2.6 * hash(sd + i * 9.3);
+      c.beginPath(); c.arc(bx, by, br, 0, TAU); c.stroke();
+    }
+    const hls = o.hls || [
+      { x: x0 + w * (0.32 + 0.06 * Math.sin(o.shine || 0)), y: y0 + h * 0.24, rx: Math.max(3, w * 0.17), ry: Math.max(2, h * 0.07), rot: -0.35, a: 0.6 },
+      { x: x0 + w * 0.62, y: y0 + h * 0.2, rx: Math.max(1.6, w * 0.035), ry: Math.max(1.6, w * 0.035), rot: 0, a: 0.75 }
+    ];
+    hls.forEach(hl => {
+      c.fillStyle = 'rgba(255,255,255,' + (hl.a == null ? 0.6 : hl.a) + ')';
+      c.beginPath(); c.ellipse(hl.x, hl.y, Math.max(0.5, hl.rx), Math.max(0.5, hl.ry), hl.rot || 0, 0, TAU); c.fill();
+    });
+    c.restore();
+    c.lineWidth = o.lw || 2.4; c.strokeStyle = 'rgba(18,96,90,0.95)'; c.lineJoin = 'round';
+    path(); c.stroke();
+    c.restore();
+  };
+
+  /* ── [slime] 速度錶（半圓錶面：綠→黃→紅；k=0 最慢、1 最快；label 在錶下方 ≥22px） ── */
+  O3.slimeSpeedDial = function (c, x, y, r, k, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a); c.lineCap = 'butt';
+    c.fillStyle = 'rgba(11,26,21,0.88)';
+    c.beginPath(); c.arc(x, y, r + 8, Math.PI, TAU); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(246,243,234,0.35)'; c.lineWidth = 2; c.stroke();
+    [[0, 0.45, COL.green], [0.45, 0.72, COL.yellow], [0.72, 1, COL.red]].forEach(([s0, s1, col]) => {
+      c.strokeStyle = col; c.lineWidth = 7;
+      c.beginPath(); c.arc(x, y, r - 4, Math.PI + s0 * Math.PI, Math.PI + s1 * Math.PI); c.stroke();
+    });
+    c.strokeStyle = 'rgba(246,243,234,0.7)'; c.lineWidth = 1.6;
+    for (let i = 0; i <= 8; i++) {
+      const an = Math.PI + (i / 8) * Math.PI;
+      c.beginPath();
+      c.moveTo(x + Math.cos(an) * (r - 14), y + Math.sin(an) * (r - 14));
+      c.lineTo(x + Math.cos(an) * (r - 9), y + Math.sin(an) * (r - 9)); c.stroke();
+    }
+    const an = Math.PI + clamp01(k) * Math.PI;
+    c.lineCap = 'round';
+    c.strokeStyle = O3.INK; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(an) * (r - 6), y + Math.sin(an) * (r - 6)); c.stroke();
+    c.strokeStyle = o.col || COL.white; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(an) * (r - 6), y + Math.sin(an) * (r - 6)); c.stroke();
+    W5.ball(c, x, y, 6, o.col || COL.white);
+    c.restore();
+    if (o.label) O3.T(c, a, o.label, x, y + 24, o.col || COL.white, 22, 'center', false);
+  };
+
+
 })(window);
