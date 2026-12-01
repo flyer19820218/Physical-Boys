@@ -1753,4 +1753,163 @@
   })();
 
 
+  /* ── [codes] 警示毒氣小粒子（圓形粒子＋深色三角警示＋驚嘆號；col 需為 #rrggbb） ── */
+  O3.codesToxicPuff = function (c, x, y, r, col, a) {
+    if (a != null && a <= 0.02) return;
+    const cc = col || '#c6e84a';
+    c.save(); if (a != null) c.globalAlpha *= Math.min(1, a);
+    W5.glow(c, x, y, r * 2.3, cc, 0.32);
+    const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.85)');
+    g.addColorStop(0.35, cc);
+    g.addColorStop(1, W5.mix(cc, '#0b1a15', 0.45));
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    const s = r * 0.66;
+    c.fillStyle = 'rgba(11,26,21,0.88)';
+    c.beginPath(); c.moveTo(x, y - s); c.lineTo(x + s * 0.98, y + s * 0.7); c.lineTo(x - s * 0.98, y + s * 0.7); c.closePath(); c.fill();
+    c.fillStyle = cc;
+    c.fillRect(x - r * 0.08, y - s * 0.42, r * 0.16, s * 0.66);
+    c.beginPath(); c.arc(x, y + s * 0.43, r * 0.09, 0, TAU); c.fill();
+    c.restore();
+  };
+
+  /* ── [codes] 發泡塑膠（保麗龍）蜂窩氣泡結構：k=0..1 塌縮程度（各泡錯開塌陷、下垂、壁面起皺）；
+     畫在 (cx,cy) 半徑 r 的範圍內（通常放在 O3.loupe 的 paint 裡）；o.toxic=true 時塌縮的泡冒出警示毒粒子 ── */
+  O3.codesFoamCells = function (c, cx, cy, r, k, t, o) {
+    o = o || {};
+    const R = o.cell || 17, kk = clamp01(k);
+    c.save();
+    c.fillStyle = O3.mixHex('#efede4', '#d4c9b0', kk);
+    c.fillRect(cx - r, cy - r, r * 2, r * 2);
+    const dx = R * 1.78, dy = R * 1.55;
+    const nr = Math.ceil(r / dy) + 1, nc = Math.ceil(r / dx) + 1;
+    const puffs = [];
+    let idx = 0;
+    for (let row = -nr; row <= nr; row++) {
+      for (let col = -nc; col <= nc; col++, idx++) {
+        const px = cx + col * dx + (row & 1 ? dx / 2 : 0) + (hash(idx * 1.37 + 3) - 0.5) * 5;
+        const py = cy + row * dy + (hash(idx * 2.11 + 9) - 0.5) * 4;
+        if (Math.hypot(px - cx, py - cy) > r + R) continue;
+        const d = 0.5 * hash(idx * 2.7 + 5);
+        const ki = ease(clamp01((kk - d) / 0.5));
+        const br = 1 + 0.04 * Math.sin(t * 2.4 + idx * 1.3) * (1 - ki);
+        const sc = (0.88 - 0.56 * ki) * br, sq = 1 - 0.5 * ki;
+        c.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const an = i * Math.PI / 3 + Math.PI / 6;
+          const rad = R * sc * (1 + 0.14 * (hash(idx * 7 + i) - 0.5)) + ki * 2.4 * Math.sin(t * 3 + i * 2 + idx);
+          const vx = px + Math.cos(an) * rad, vy = py + Math.sin(an) * rad * sq + ki * 5;
+          i ? c.lineTo(vx, vy) : c.moveTo(vx, vy);
+        }
+        c.closePath();
+        const g = c.createRadialGradient(px - R * 0.3, py - R * 0.3, 1, px, py, R);
+        g.addColorStop(0, 'rgba(255,255,255,' + (0.75 - 0.4 * ki).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(150,178,196,' + (0.55 - 0.2 * ki).toFixed(3) + ')');
+        c.fillStyle = g; c.fill();
+        c.lineWidth = 1.6 + 1.8 * ki; c.strokeStyle = 'rgba(120,112,96,' + (0.55 + 0.3 * ki).toFixed(3) + ')'; c.stroke();
+        if (o.toxic && ki > 0.15) puffs.push({ x: px, y: py, i: idx, k: ki });
+      }
+    }
+    puffs.forEach(p => {
+      const f = ((t * 0.5 + hash(p.i * 3.3)) % 1 + 1) % 1;
+      O3.codesToxicPuff(c, p.x + Math.sin(f * 6 + p.i) * 5, p.y - f * 46, 7, o.toxicCol || '#f472b6', p.k * Math.sin(f * Math.PI));
+    });
+    c.restore();
+  };
+
+  /* ── [codes] 紗線捲軸（側視：左右兩片圓盤緣＋中間纏紗；wound=0..1 纏紗厚度；ph＝轉動相位，斜紋會隨之流動） ── */
+  O3.codesSpool = function (c, x, y, R, wound, ph, col, a) {
+    if (a != null && a <= 0.02) return;
+    const hw = R * 0.95, core = R * 0.28, rw = lerp(core + 2, R * 0.86, clamp01(wound));
+    c.save(); if (a != null) c.globalAlpha *= Math.min(1, a);
+    /* 軸心 */
+    c.fillStyle = '#c9b48a'; c.strokeStyle = O3.INK; c.lineWidth = 2;
+    W5.rr(c, x - hw, y - core, hw * 2, core * 2, 3); c.fill(); c.stroke();
+    /* 纏紗 */
+    const g = c.createLinearGradient(0, y - rw, 0, y + rw);
+    g.addColorStop(0, O3.mixHex(col, '#ffffff', 0.45)); g.addColorStop(0.45, col); g.addColorStop(1, O3.mixHex(col, '#0b1a15', 0.4));
+    c.fillStyle = g;
+    W5.rr(c, x - hw + 4, y - rw, hw * 2 - 8, rw * 2, Math.min(8, rw)); c.fill();
+    c.save();
+    W5.rr(c, x - hw + 4, y - rw, hw * 2 - 8, rw * 2, Math.min(8, rw)); c.clip();
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1.4;
+    const off = ((ph * 9) % 10 + 10) % 10;
+    for (let k = -rw * 2 - 10; k < hw * 2 + rw * 2; k += 10) {
+      c.beginPath(); c.moveTo(x - hw + k + off, y - rw); c.lineTo(x - hw + k + off - rw * 0.9, y + rw); c.stroke();
+    }
+    c.restore();
+    /* 兩片圓盤緣 */
+    [-1, 1].forEach(sd => {
+      const fx = x + sd * hw;
+      const fg = c.createLinearGradient(fx - 6, 0, fx + 6, 0);
+      fg.addColorStop(0, '#6f8086'); fg.addColorStop(0.5, '#c9d5d8'); fg.addColorStop(1, '#5d6c71');
+      c.fillStyle = fg; c.strokeStyle = O3.INK; c.lineWidth = 2;
+      W5.rr(c, fx - 5, y - R, 10, R * 2, 4); c.fill(); c.stroke();
+    });
+    c.restore();
+  };
+
+  /* ── [codes] 電熱板（側視；heat=0..1 加熱強度：線圈由暗紅轉亮橘並發光閃爍；旋鈕指示隨 heat 轉動） ── */
+  O3.codesHotplate = function (c, cx, y, w, heat, t, a) {
+    if (a != null && a <= 0.02) return;
+    const hk = clamp01(heat), x0 = cx - w / 2;
+    c.save(); if (a != null) c.globalAlpha *= Math.min(1, a);
+    const g = c.createLinearGradient(0, y, 0, y + 18);
+    g.addColorStop(0, '#5d6f74'); g.addColorStop(1, '#2c393c');
+    c.fillStyle = g; c.strokeStyle = O3.INK; c.lineWidth = 2;
+    W5.rr(c, x0, y, w, 18, 5); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(246,243,234,0.25)'; c.fillRect(x0 + 6, y + 2, w - 12, 1.6);
+    const fl = 0.85 + 0.15 * Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1);
+    const coil = O3.mixHex('#5a3a30', '#ff6a2a', hk * fl);
+    if (hk > 0.05) for (let i = 0; i < 5; i++) W5.glow(c, x0 + w * (0.14 + 0.18 * i), y + 3, 34, '#ff6a2a', 0.22 * hk * fl);
+    c.strokeStyle = coil; c.lineWidth = 3; c.lineCap = 'round';
+    c.beginPath();
+    for (let xx = x0 + 14; xx <= x0 + w - 14; xx += 4) {
+      const yy = y + 5 + 2.2 * Math.sin((xx - x0) * 0.55);
+      xx === x0 + 14 ? c.moveTo(xx, yy) : c.lineTo(xx, yy);
+    }
+    c.stroke();
+    /* 旋鈕 */
+    const kx = x0 + w - 22, ky = y + 11;
+    c.fillStyle = '#1d2729'; c.beginPath(); c.arc(kx, ky, 6.5, 0, TAU); c.fill();
+    const an = -Math.PI * 0.75 + Math.PI * 1.5 * hk;
+    c.strokeStyle = hk > 0.05 ? '#ff8a50' : '#c9d5d8'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(kx, ky); c.lineTo(kx + Math.cos(an) * 5.5, ky + Math.sin(an) * 5.5); c.stroke();
+    c.restore();
+  };
+
+  /* ── [codes] 透明 PET 寶特瓶（中心 x,y；len 長度；rot 旋轉角，瓶蓋朝 +x 方向；o.capCol 瓶蓋色） ── */
+  O3.codesPetBottle = function (c, x, y, len, rot, a, o) {
+    o = o || {};
+    if (a != null && a <= 0.02) return;
+    const d = len * 0.36, hl = len / 2;
+    c.save(); if (a != null) c.globalAlpha *= Math.min(1, a);
+    c.translate(x, y); c.rotate(rot || 0);
+    const body = () => {
+      c.beginPath();
+      c.moveTo(-hl + 6, -d / 2);
+      c.lineTo(hl * 0.2, -d / 2);
+      c.bezierCurveTo(hl * 0.48, -d / 2, hl * 0.52, -d * 0.2, hl * 0.72, -d * 0.2);
+      c.lineTo(hl * 0.86, -d * 0.2); c.lineTo(hl * 0.86, d * 0.2); c.lineTo(hl * 0.72, d * 0.2);
+      c.bezierCurveTo(hl * 0.52, d * 0.2, hl * 0.48, d / 2, hl * 0.2, d / 2);
+      c.lineTo(-hl + 6, d / 2);
+      c.quadraticCurveTo(-hl - 2, d / 2, -hl, 0);
+      c.quadraticCurveTo(-hl - 2, -d / 2, -hl + 6, -d / 2);
+      c.closePath();
+    };
+    const g = c.createLinearGradient(0, -d / 2, 0, d / 2);
+    g.addColorStop(0, 'rgba(225,246,255,0.62)'); g.addColorStop(0.35, 'rgba(140,210,240,0.30)'); g.addColorStop(1, 'rgba(90,170,215,0.48)');
+    c.fillStyle = g; body(); c.fill();
+    c.strokeStyle = 'rgba(225,246,255,0.9)'; c.lineWidth = 2; c.stroke();
+    /* 瓶身環紋＋高光 */
+    c.strokeStyle = 'rgba(225,246,255,0.45)'; c.lineWidth = 1.4;
+    [-0.45, -0.15].forEach(f => { c.beginPath(); c.moveTo(hl * f, -d / 2 + 2); c.lineTo(hl * f, d / 2 - 2); c.stroke(); });
+    c.fillStyle = 'rgba(255,255,255,0.55)'; W5.rr(c, -hl + 10, -d * 0.36, hl * 1.0, 3, 1.5); c.fill();
+    /* 瓶蓋 */
+    c.fillStyle = o.capCol || '#33cc99'; c.strokeStyle = O3.INK; c.lineWidth = 1.8;
+    W5.rr(c, hl * 0.86, -d * 0.26, hl * 0.16, d * 0.52, 2); c.fill(); c.stroke();
+    c.restore();
+  };
+
+
 })(window);
