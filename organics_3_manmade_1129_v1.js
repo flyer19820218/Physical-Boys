@@ -949,7 +949,7 @@
       c.fillStyle = g; W5.rr(c, -w / 2, -hh, w, hh * 2, 5); c.fill();
       c.strokeStyle = 'rgba(11,26,21,0.2)'; c.lineWidth = 1.1;
       for (let k = 0; k <= 20; k++) { const xx = -w / 2 + 4 + k * (w - 8) / 20; c.beginPath(); c.moveTo(xx, -hh); c.lineTo(xx, hh); c.stroke(); }
-      for (let yy = -hh + 6; yy < hh; yy += 7) { c.beginPath(); c.moveTo(-w / 2, yy); c.lineTo(w / 2, yy); c.stroke(); }
+      for (let k = 1; k < 6; k++) { const yy = -hh + k * (hh * 2) / 6; c.beginPath(); c.moveTo(-w / 2, yy); c.lineTo(w / 2, yy); c.stroke(); }
       c.strokeStyle = 'rgba(11,26,21,0.55)'; c.lineWidth = 1.8; W5.rr(c, -w / 2, -hh, w, hh * 2, 5); c.stroke();
       c.restore();
       O3.pullClamp(c, cx - w / 2, cy, -1, COL.yellow, { h: 44, arrowLen: lerp(4, 22, pullA), a: 1 });
@@ -971,7 +971,7 @@
       [[600, COTTON, true], [810, POLY, false]].forEach(([fx, col, shrink]) => {
         const fw = 120, fh = 54, fy = 290;
         const sc = shrink ? 1 - 0.16 * shr : 1;
-        O3.swatch(c, fx, fy, fw * sc, fh * sc, col, { rot: shrink ? 0.03 * shr : 0 });
+        O3.swatchRef(c, fx, fy, fw * sc, fh * sc, col, { rot: shrink ? 0.03 * shr : 0, ref: [fw, fh] });
         if (shrink && shr > 0.05) {
           c.save(); c.strokeStyle = 'rgba(120,100,70,' + (0.5 * shr).toFixed(3) + ')'; c.lineWidth = 1.4;
           for (let k = 0; k < 4; k++) { const xx = fx - 36 + k * 24; c.beginPath(); c.moveTo(xx, fy - 18); c.quadraticCurveTo(xx + 6, fy, xx - 2, fy + 18); c.stroke(); }

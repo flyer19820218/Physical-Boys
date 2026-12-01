@@ -1912,4 +1912,31 @@
   };
 
 
+
+  /* 會「變形」的布塊：格子數固定（依 ref=[原寬,原高] 決定），拉長時格子被拉成長方形、縮水時被壓扁，不會多出新格子 */
+  O3.swatchRef = function (c, cx, cy, w, h, col, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const ref = o.ref || [w, h];
+    const nx = Math.max(2, Math.round(ref[0] / 8)), ny = Math.max(2, Math.round(ref[1] / 8));
+    const sx = w / nx, sy = h / ny;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.translate(cx, cy); if (o.rot) c.rotate(o.rot);
+    c.fillStyle = col || '#f0ece1';
+    W5.rr(c, -w / 2, -h / 2, w, h, o.r || 6); c.fill();
+    c.save();
+    W5.rr(c, -w / 2, -h / 2, w, h, o.r || 6); c.clip();
+    c.strokeStyle = 'rgba(11,26,21,0.14)'; c.lineWidth = 1.2;
+    for (let i = 0; i < nx; i++) {
+      c.beginPath(); c.moveTo(-w / 2 + sx * (i + 1), -h / 2); c.lineTo(-w / 2 + sx * (i + 1), h / 2); c.stroke();
+    }
+    for (let j = 0; j < ny; j++) {
+      c.beginPath(); c.moveTo(-w / 2, -h / 2 + sy * (j + 1)); c.lineTo(w / 2, -h / 2 + sy * (j + 1)); c.stroke();
+    }
+    c.restore();
+    c.lineWidth = 2; c.strokeStyle = o.rim || 'rgba(11,26,21,0.55)';
+    W5.rr(c, -w / 2, -h / 2, w, h, o.r || 6); c.stroke();
+    c.restore();
+  };
+
 })(window);

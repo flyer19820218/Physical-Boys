@@ -144,12 +144,12 @@
       } else if (S.test === 'alkali') {
         O3.beaker(c, cx, 444, 248, 186, { level: 0.74, liq: 'rgba(182,156,255,0.38)', wob: 3, phase: t * 3.5 });
         const dmg = !f.alkaliSafe ? k : 0;
-        O3.swatch(c, cx, 366 + Math.sin(t * 3) * 4, lerp(156, 94, dmg), lerp(74, 46, dmg), W5.mix(f.col, '#8c765a', dmg), { rot: dmg * 0.16, rim: f.rim });
+        O3.swatchRef(c, cx, 366 + Math.sin(t * 3) * 4, lerp(156, 94, dmg), lerp(74, 46, dmg), W5.mix(f.col, '#8c765a', dmg), { rot: dmg * 0.16, rim: f.rim, ref: [156, 74] });
         O3.P(c, 1, !f.alkaliSafe ? T('⚠ 蛋白質遭鹼破壞・縮水變硬！', '⚠ Damaged & shrunk by alkali!') : T('✔ 布料結構完好', '✔ Fabric intact in soap'), cx, 216, !f.alkaliSafe ? COL.coral : COL.green, 21, 'center', false, 340);
       } else {
         const stretch = f.tough ? 30 * Math.sin(t * 3.5) : 10 * Math.sin(t * 3.5);
         const w = 192 + stretch;
-        O3.swatch(c, cx, cy, w, 68, f.col, { rim: f.rim });
+        O3.swatchRef(c, cx, cy, w, 68, f.col, { rim: f.rim, ref: [192, 68] });
         O3.pullClamp(c, cx - w / 2, cy, -1, COL.yellow, { h: 48, arrowLen: 44 });
         O3.pullClamp(c, cx + w / 2, cy, +1, COL.yellow, { h: 48, arrowLen: 44 });
         O3.P(c, 1, f.tough ? T('強韌抗皺・不變形不縮水 ✔', 'Super tough · Keeps shape ✔') : T('柔軟親膚（拉力不及合成纖維）', 'Soft feel (moderate strength)'), cx, 206, f.tough ? COL.green : COL.yellow, 20, 'center', false, 340);
