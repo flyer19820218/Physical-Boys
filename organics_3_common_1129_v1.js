@@ -1514,4 +1514,243 @@
     c.restore();
   };
 
+  /* ── [manmade] 迷你燃燒小劇場（organics_3_manmade 第 4 步用；畫法逐項比照 organics_3_burnfib 第 4 步 miniScene：
+     小燈芯火焰＋白瓷小盤＋鑷子夾布 → 棉／嫘縈燒得快、灰片飄落；羊毛捲縮成黑褐脆球；合成纖維熔化滴落成硬黑球）
+     kind：'cotton' | 'rayon' | 'wool' | 'poly'；lt＝本輪經過秒數（0..4 一輪）；盒內原始座標 268×116，以 sc 縮放
+     o: { a, idle(true＝只畫燈與盤、布料靜置不點火) } ── */
+  (function () {
+    const MB_CLOTH = { cotton: '#f2efe6', rayon: '#d6e9f7', wool: '#e3cfa9', poly: '#6faee0' };
+    const MB_PAL = {
+      cotton: { outer: 'rgba(255,168,40,0.9)', mid: 'rgba(255,226,110,0.95)', core: 'rgba(255,250,214,0.95)', glow: '#ffc04a' },
+      wool:   { outer: 'rgba(238,108,40,0.9)', mid: 'rgba(255,186,80,0.92)', core: 'rgba(255,232,168,0.9)', glow: '#ff8a3a' },
+      poly:   { outer: 'rgba(230,92,34,0.9)', mid: 'rgba(255,162,58,0.92)', core: 'rgba(255,214,140,0.88)', glow: '#ff7a30' }
+    };
+    function tongue(c, x, y, h, w, t, seed, pal, a) {
+      if (a <= 0.02 || h < 2) return;
+      const fl = 1 + 0.09 * Math.sin(t * 17 + seed) + 0.05 * Math.sin(t * 29 + seed * 2);
+      c.save(); c.globalAlpha *= Math.min(1, a);
+      W5.glow(c, x, y - h * 0.4, h * 0.95, pal.glow, 0.34);
+      [[1, pal.outer], [0.64, pal.mid], [0.3, pal.core]].forEach(([sc, col]) => {
+        const hh = h * sc * fl, ww = w * sc;
+        const sway = Math.sin(t * 9 + seed + sc * 3) * ww * 0.4;
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(x - ww * 0.65, y);
+        c.bezierCurveTo(x - ww * 1.15, y - hh * 0.38, x - ww * 0.36 + sway, y - hh * 0.72, x + sway * 1.4, y - hh);
+        c.bezierCurveTo(x + ww * 0.36 + sway, y - hh * 0.72, x + ww * 1.15, y - hh * 0.38, x + ww * 0.65, y);
+        c.quadraticCurveTo(x, y + ww * 0.3, x - ww * 0.65, y);
+        c.fill();
+      });
+      c.restore();
+    }
+    function charBall(c, x, y, r, seed) {
+      c.save(); c.translate(x, y);
+      c.beginPath();
+      for (let i = 0; i <= 14; i++) {
+        const an = i / 14 * TAU, rr = r * (0.86 + 0.16 * hash(seed + i % 14 * 1.7));
+        i ? c.lineTo(Math.cos(an) * rr, Math.sin(an) * rr) : c.moveTo(Math.cos(an) * rr, Math.sin(an) * rr);
+      }
+      c.closePath();
+      const g = c.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
+      g.addColorStop(0, '#6b4a34'); g.addColorStop(0.55, '#3a2a20'); g.addColorStop(1, '#1f1611');
+      c.fillStyle = g; c.fill();
+      c.lineWidth = 1.4; c.strokeStyle = '#140f0c'; c.stroke();
+      c.restore();
+    }
+    function meltBlob(c, x, y, rx, ry, solid, t) {
+      const pts = [];
+      for (let i = 0; i < 12; i++) {
+        const an = i / 12 * TAU;
+        const sag = Math.sin(an) > 0 ? 1 + 0.18 * Math.sin(an) : 1;
+        pts.push({ x: x + Math.cos(an) * rx * (1 + 0.04 * Math.sin(t * 5 + i)), y: y + Math.sin(an) * ry * sag });
+      }
+      O3.thermoMelt(c, pts, { solid, meltCol: '#f2b45a', solidCol: '#22282c', shine: 0.25 + 0.1 * Math.sin(t * 2), lw: 1.6 });
+    }
+    function hardBead(c, x, y, rx, ry, glint, hot) {
+      c.save();
+      if (hot > 0.02) W5.glow(c, x, y, rx * 2.4, '#ff8a3a', 0.5 * hot);
+      const g = c.createRadialGradient(x - rx * 0.35, y - ry * 0.45, 0.5, x, y, Math.max(rx, ry));
+      g.addColorStop(0, O3.mixHex('#5a646a', '#ffcf7a', hot)); g.addColorStop(0.45, O3.mixHex('#22282c', '#f08a3a', hot)); g.addColorStop(1, O3.mixHex('#12171a', '#b4521e', hot));
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill();
+      c.lineWidth = 1.4; c.strokeStyle = 'rgba(11,26,21,0.9)'; c.stroke();
+      c.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * (glint || 0)).toFixed(3) + ')';
+      c.beginPath(); c.ellipse(x - rx * 0.32, y - ry * 0.42, rx * 0.3, ry * 0.18, -0.4, 0, TAU); c.fill();
+      c.restore();
+    }
+    function sootSmoke(c, x0, y0, t, a, o) {
+      if (a <= 0.02) return;
+      const n = o.n || 9, h = o.h || 130, sp = o.spread || 26, r0 = o.r || 10;
+      c.save();
+      for (let i = 0; i < n; i++) {
+        const p = ((t * 0.42 + i / n) % 1 + 1) % 1;
+        const al = a * Math.sin(p * Math.PI);
+        if (al <= 0.02) continue;
+        const px = x0 + Math.sin(p * 4.6 + i * 1.9) * sp * p + 10 * p, py = y0 - p * h;
+        const pr = r0 * (0.6 + 1.5 * p);
+        const g = c.createRadialGradient(px - pr * 0.3, py - pr * 0.3, pr * 0.1, px, py, pr);
+        g.addColorStop(0, 'rgba(78,78,80,' + (0.85 * al).toFixed(3) + ')');
+        g.addColorStop(0.7, 'rgba(38,38,40,' + (0.8 * al).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(38,38,40,0)');
+        c.fillStyle = g; c.beginPath(); c.arc(px, py, pr, 0, TAU); c.fill();
+      }
+      c.restore();
+    }
+    /* 布條（局部座標：原點＝鑷子夾持點；往左延伸 len；燃燒前緣在 fx） */
+    function fabric(c, hx, hy, st) {
+      const kind = st.kind === 'rayon' ? 'cotton' : st.kind, len = st.len, H = st.h, t = st.t;
+      const fx = -len + st.b;
+      const half = x => {
+        let hh = H / 2;
+        const d = Math.max(0, x - fx);
+        if (kind === 'wool') hh *= 1 - 0.55 * st.curl * Math.exp(-d / (H * 0.55));
+        if (kind === 'poly') hh *= 1 - 0.32 * st.shrink * Math.exp(-d / (H * 0.65));
+        return hh;
+      };
+      const jag = (y, i) => {
+        if (kind === 'cotton') return (hash(i * 7.13 + 3) - 0.5) * 7 + 1.2 * Math.sin(t * 13 + i);
+        if (kind === 'wool') return 2.5 * Math.sin(i * 1.7);
+        return -3 * Math.cos(y / (H * 0.5) * 1.4);
+      };
+      const path = () => {
+        c.beginPath();
+        c.moveTo(8, -half(8));
+        for (let x = 2; x > fx; x -= 6) c.lineTo(x, -half(x));
+        const hf = half(fx), n = Math.max(3, Math.round(hf * 2 / 4));
+        for (let i = 0; i <= n; i++) { const y = -hf + i * (2 * hf / n); c.lineTo(fx + jag(y, i), y); }
+        for (let x = fx + 4; x < 8; x += 6) c.lineTo(x, half(x));
+        c.lineTo(8, half(8));
+        c.closePath();
+      };
+      c.save(); c.translate(hx, hy);
+      c.save(); c.translate(3, 5); c.fillStyle = 'rgba(11,26,21,0.35)'; path(); c.fill(); c.restore();
+      const base = MB_CLOTH[st.kind];
+      const g = c.createLinearGradient(0, -H / 2, 0, H / 2);
+      g.addColorStop(0, O3.mixHex(base, '#ffffff', 0.25)); g.addColorStop(0.6, base); g.addColorStop(1, O3.mixHex(base, '#0b1a15', 0.22));
+      c.fillStyle = g; path(); c.fill();
+      c.save(); path(); c.clip();
+      c.strokeStyle = 'rgba(11,26,21,0.14)'; c.lineWidth = 1.1;
+      for (let x = 4; x > fx - 4; x -= 7) { c.beginPath(); c.moveTo(x, -H / 2); c.lineTo(x, H / 2); c.stroke(); }
+      for (let y = -H / 2 + 5; y < H / 2; y += 7) { c.beginPath(); c.moveTo(fx - 4, y); c.lineTo(8, y); c.stroke(); }
+      if (st.b > 0.5 || st.flame > 0.02) {
+        const cw = kind === 'cotton' ? 16 : kind === 'wool' ? 22 : 14;
+        const cg = c.createLinearGradient(fx - 4, 0, fx + cw + 20, 0);
+        if (kind === 'poly') {
+          cg.addColorStop(0, 'rgba(40,58,74,0.85)'); cg.addColorStop(0.45, 'rgba(70,96,120,0.45)'); cg.addColorStop(1, 'rgba(70,96,120,0)');
+        } else {
+          cg.addColorStop(0, 'rgba(26,20,16,0.98)'); cg.addColorStop(0.4, 'rgba(70,46,26,0.75)'); cg.addColorStop(1, 'rgba(120,80,40,0)');
+        }
+        c.fillStyle = cg; c.fillRect(fx - 6, -H, cw + 30, H * 2);
+      }
+      if (kind === 'poly' && st.shrink > 0.05) {
+        c.strokeStyle = 'rgba(20,50,80,' + (0.5 * st.shrink).toFixed(3) + ')'; c.lineWidth = 1.6;
+        for (let i = 0; i < 5; i++) {
+          const xx = fx + 6 + i * 6;
+          c.beginPath(); c.moveTo(xx, -H / 2); c.quadraticCurveTo(xx + 3, 0, xx, H / 2); c.stroke();
+        }
+      }
+      c.restore();
+      c.lineWidth = 1.8; c.strokeStyle = 'rgba(11,26,21,0.55)'; path(); c.stroke();
+      const glowK = kind === 'cotton' ? Math.max(st.flame, st.ember) : kind === 'wool' ? st.flame * 0.6 : 0;
+      if (glowK > 0.02) {
+        const hf = half(fx), n = Math.max(3, Math.round(hf * 2 / 4));
+        for (let i = 0; i <= n; i++) {
+          const y = -hf + i * (2 * hf / n);
+          const tw = 0.55 + 0.45 * Math.sin(t * 7 + i * 2.3);
+          W5.glow(c, fx + jag(y, i) + 1, y, 6, '#ff6a2a', 0.55 * glowK * tw);
+          c.fillStyle = 'rgba(255,' + Math.round(120 + 90 * tw) + ',60,' + (0.85 * glowK * tw).toFixed(3) + ')';
+          c.beginPath(); c.arc(fx + jag(y, i) + 1, y, 1.8, 0, TAU); c.fill();
+        }
+      }
+      if (kind === 'wool' && st.curl > 0.02) {
+        const cr = 4 + 13 * st.curl * (st.h / 40), hf = half(fx);
+        c.strokeStyle = '#3a2a20'; c.lineWidth = 3; c.lineCap = 'round';
+        [-1, 1].forEach(sg => {
+          c.beginPath();
+          c.arc(fx + 10, sg * (hf - 1), 4 + 3 * st.curl, sg < 0 ? Math.PI * 0.15 : -Math.PI * 1.15, sg < 0 ? Math.PI * 1.15 : -Math.PI * 0.15, sg > 0);
+          c.stroke();
+        });
+        charBall(c, fx - cr * 0.25, 1, cr, 3);
+      }
+      if (kind === 'poly' && st.bead && st.bead.r > 0.5) {
+        const bd = st.bead, r = bd.r, bx = fx - r * 0.3, by = 4 + r * 0.25;
+        if (bd.solid < 0.95) W5.glow(c, bx, by, r * 2.6, '#ff8a3a', 0.45 * (1 - bd.solid));
+        meltBlob(c, bx, by, r, r * 1.05, bd.solid, t);
+      }
+      c.restore();
+    }
+
+    O3.manmadeMiniBurn = function (c, kind, lt, t, bx, by, sc, o) {
+      o = o || {};
+      const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+      const fam = kind === 'rayon' ? 'cotton' : kind;
+      const idle = !!o.idle;
+      if (idle) lt = 0;
+      c.save(); c.globalAlpha *= Math.min(1, a);
+      c.translate(bx, by); c.scale(sc || 1, sc || 1);
+      const fade = idle ? 1 : ease(seg(lt, 0, 0.25)) * (1 - ease(seg(lt, 3.6, 3.95)));
+      c.fillStyle = '#9aa7ad'; W5.rr(c, 30, 100, 26, 12, 3); c.fill();
+      c.fillStyle = '#3c3128'; c.fillRect(40, 92, 6, 9);
+      O3.flame(c, 43, 94, 46, t, { seed: 2 });
+      O3.burnfibDish(c, 160, 96, 110);
+      O3.withA(c, fade, () => {
+        const len = 110, H = 26, hy = 62;
+        let hx, b = 0, st;
+        if (idle) {
+          hx = 46 + len - 6 + 40;
+          st = { kind, len, h: H, b: 0, curl: 0, shrink: 0, t, bead: null, flame: 0, ember: 0 };
+        } else if (fam === 'cotton') {
+          hx = 46 + len - 6; b = 92 * seg(lt, 0.3, 2.5);
+          st = { kind, len, h: H, b, curl: 0, shrink: 0, t, bead: null,
+            flame: seg(lt, 0.25, 0.4) * (1 - seg(lt, 2.3, 2.6)), ember: seg(lt, 2.2, 2.5) * (1 - seg(lt, 3.0, 3.6)) };
+          for (let i = 0; i < 10; i++) {
+            const ts = 0.6 + i * 0.19; if (lt < ts) continue;
+            const dt = lt - ts, x0 = hx - len + 92 * seg(ts, 0.3, 2.5);
+            const y = Math.min(96, hy + 8 + 30 * dt + 90 * dt * dt);
+            c.fillStyle = y >= 96 ? '#8f9490' : '#c3c8c4';
+            c.fillRect(Math.max(112, Math.min(204, x0 + 6 * Math.sin(dt * 6 + i))), y - 2, 4, 3);
+          }
+        } else if (fam === 'wool') {
+          hx = 46 + len - 6 + 40 * ease(seg(lt, 1.7, 2.2)); b = 16 * ease(seg(lt, 0.3, 1.9));
+          st = { kind, len, h: H, b, curl: ease(seg(lt, 0.3, 2.0)), shrink: 0, t, bead: null,
+            flame: seg(lt, 0.3, 0.5) * (1 - seg(lt, 2.0, 2.4)), ember: 0 };
+        } else {
+          hx = 46 + len - 6 - 10 + 56 * ease(seg(lt, 1.2, 1.6)); b = 10 * ease(seg(lt, 0, 0.5)) + 14 * seg(lt, 0.6, 2.8);
+          const dropT = 2.2;
+          const r = lt < dropT ? lerp(0, 8, ease(seg(lt, 0.6, 1.9))) : lerp(3, 6, ease(seg(lt, dropT, 2.6)));
+          st = { kind, len, h: H, b, curl: 0, shrink: clamp01(lt / 0.5), t,
+            bead: { r, solid: seg(lt, 2.7, 3.3) }, flame: seg(lt, 0.6, 0.8) * (1 - seg(lt, 2.6, 2.9)), ember: 0 };
+          const fx = hx - len + b;
+          if (lt > 1.9 && lt < dropT) {
+            const k = seg(lt, 1.9, dropT);
+            c.strokeStyle = 'rgba(242,180,90,0.85)'; c.lineWidth = 2;
+            c.beginPath(); c.moveTo(fx - 2, hy + 6); c.lineTo(fx - 2, hy + 8 + 16 * k); c.stroke();
+            meltBlob(c, fx - 2, hy + 10 + 16 * k, 5, 6.5, 0, t);
+          } else if (lt >= dropT) {
+            const xd = (46 + len - 6 - 10 + 56) - len + 10 + 14 * seg(dropT, 0.6, 2.8) - 2;
+            const dt = lt - dropT, y = Math.min(95, hy + 26 + 0.5 * 1500 * dt * dt);
+            if (y >= 95) hardBead(c, xd, 93, 6, 3.8, 0.4, 1 - seg(lt, dropT + 0.3, dropT + 1.1));
+            else meltBlob(c, xd, y, 5, 6.5, 0, t);
+          }
+        }
+        if (!idle) {
+          const smA = fam === 'poly' ? st.flame : fam === 'wool' ? seg(lt, 0.4, 0.6) * (1 - seg(lt, 3.2, 3.6)) : st.flame * 0.8;
+          const fx = hx - len + st.b;
+          if (smA > 0.02 && fam === 'poly') sootSmoke(c, fx, hy - 10, t, smA, { n: 7, h: 64, spread: 10, r: 6 });
+          else if (smA > 0.02) O3.smoke(c, fx, hy - 10, t, { a: smA * 0.55, col: fam === 'wool' ? '#a39a8e' : '#cfd6d2', h: 60, spread: 10, r: 4, n: 7 });
+        }
+        fabric(c, hx, hy, st);
+        O3.tweezers(c, hx - 10, hy, -0.42, 90, 3, 1);
+        const fx = hx - len + st.b;
+        if (st.flame > 0.02) {
+          if (fam === 'cotton') {
+            tongue(c, fx, hy + 4, 34, 11, t, 1, MB_PAL.cotton, st.flame);
+            tongue(c, fx + 9, hy - 6, 28, 9, t, 3, MB_PAL.cotton, st.flame);
+          } else tongue(c, fx - 2, hy - 4, 16, 6, t, 4, MB_PAL[fam], st.flame);
+        }
+      });
+      c.restore();
+    };
+  })();
+
+
 })(window);
