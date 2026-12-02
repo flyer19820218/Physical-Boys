@@ -175,9 +175,12 @@
     /* 落入液體：與攪拌渦流位置融合，逐漸溶解 */
     const lx = sx + vx * tLand, ly = surf + 4;
     const bk = ease(seg(u, tr + tLand, tr + tLand + 0.9));
-    const R = 18 + 42 * hash(i * 2.2), ph = hash(i * 6.6) * TAU;
+    const R = 14 + 38 * hash(i * 2.2), ph = hash(i * 6.6) * TAU;
     const stir = 2.2 * Math.max(0, u - 2.4) - 0.6 * Math.max(0, u - 4.2);
-    const sxp = BK.x + R * Math.cos(ph + stir), syp = surf + 30 + 70 * hash(i * 8.8) + 6 * Math.sin(ph + stir);
+    const sxp = BK.x + R * Math.cos(ph + stir);
+    /* 纖維只待在液體內：上限＝液面下 14px，下限＝杯底上 24px（纖維長約 20px，轉動也不會穿出杯底） */
+    const yTop = surf + 14, yBot = Math.max(yTop, BK.bot - 24);
+    const syp = lerp(yTop, yBot, 0.15 + 0.7 * hash(i * 8.8)) + 5 * Math.sin(ph + stir);
     const dis = seg(u, 3.0 + 0.1 * i, 4.6 + 0.08 * i);
     return { x: lerp(lx, sxp, bk), y: lerp(ly, syp, bk), ang: ph + stir * 0.8 + bk, len: len * (1 - 0.6 * dis), a: 1 - dis, seed };
   }
