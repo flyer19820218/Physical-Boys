@@ -1,0 +1,1078 @@
+/* ==================================================================
+   organics_4_common_1202_v1.js ｜ 食品化學與清潔劑：共用畫法庫（window.O4）
+   依賴：work_5_kit_1103_v1.js（W5）。畫布一律 960×540 邏輯座標；頂端 0～31 px 留給進度條。
+   嚴格遵守 AGENTS.md（V6）規範：
+     - 禁止純黑（深色一律 #0b1a15 / #0d201a / #1a252c）
+     - 原子色與 organics_1 / organics_2 全站一致：C 深灰藍、H 米白、O 珊瑚紅、N 藍、Ag 亮銀
+     - 不使用手部動畫：一律改用金屬鑷子、實驗夾具、力箭頭與氣味擴散波紋
+     - 固定寬度容器內文字一律先量寬度自動縮放（fitSize），不壓線、不出界
+   ================================================================== */
+(function (root) {
+  'use strict';
+  if (typeof W5 === 'undefined') return;
+
+  const COL = W5.COL, TAU = Math.PI * 2;
+  const clamp01 = W5.clamp01, ease = W5.ease, lerp = W5.lerp, seg = W5.seg, hash = W5.hash;
+  const L = (zh, en) => (typeof root.tr === 'function' ? root.tr(zh, en) : zh);
+
+  const O4 = root.O4 = {
+    KEY_Y: 58,
+    BOT_Y: 504,
+    INK: '#0b1a15',
+    CHAR: '#241e1a',
+    ASH_GRAY: '#959b98',
+    ASH_DARK: '#302822',
+    BEAD_DARK: '#22282c',
+    L,
+    EL: {
+      C:  { col: '#7d8f9c', rim: '#1a252c', r: 22, txt: '#ffffff' },
+      H:  { col: '#f6f3ea', rim: '#6d7a74', r: 15, txt: '#0d201a' },
+      O:  { col: '#ff5d4d', rim: '#5a1612', r: 20, txt: '#ffffff' },
+      N:  { col: '#5b8cff', rim: '#14224f', r: 21, txt: '#ffffff' },
+      B:  { col: '#ff8040', rim: '#5a2510', r: 20, txt: '#0d201a' },
+      Ag: { col: '#dbe6ec', rim: '#485b66', r: 19, txt: '#0d201a' }
+    }
+  };
+
+  /* ── 時間與透明度輔助 ── */
+  O4.fin = (s, step, t0, dur) => s.n < step ? 0 : s.n > step ? 1 : ease(seg(s.u, t0, t0 + (dur || 0.45)));
+  O4.fout = (s, step, t0, dur) => s.n < step ? 1 : s.n > step ? 0 : 1 - ease(seg(s.u, t0, t0 + (dur || 0.4)));
+  O4.withA = function (c, a, fn) {
+    if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a); fn(); c.restore();
+  };
+
+  /* 混合兩個 #rrggbb 並回傳 #rrggbb（供 W5.ball / W5.glow 等只吃 hex 的函式使用） */
+  O4.mixHex = function (a, b, k) {
+    const t = clamp01(k);
+    const p = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const A = p(a), B = p(b);
+    const hex2 = v => Math.round(clamp01(v / 255) * 255).toString(16).padStart(2, '0');
+    return '#' + hex2(lerp(A[0], B[0], t)) + hex2(lerp(A[1], B[1], t)) + hex2(lerp(A[2], B[2], t));
+  };
+
+  /* ── fitSize：固定寬度容器內自動縮字（AGENTS 1.1） ── */
+  O4.fitSize = function (c, str, maxW, size, floor, mono) {
+    let sz = size || 22;
+    const fl = floor || 16;
+    if (!maxW || !str) return sz;
+    c.save();
+    c.font = W5.font(sz, mono);
+    while (sz > fl && c.measureText(str).width > maxW) {
+      sz -= 0.5;
+      c.font = W5.font(sz, mono);
+    }
+    c.restore();
+    return sz;
+  };
+
+  O4.T = function (c, a, str, x, y, col, size, align, mono, maxW) {
+    if (a <= 0.02 || !str) return 0;
+    const sz = maxW ? O4.fitSize(c, str, maxW, size || 22, 16, mono) : (size || 22);
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    let w;
+    if (col === O4.INK) {
+      c.font = W5.font(sz, mono); c.textAlign = align || 'center'; c.textBaseline = 'middle';
+      c.fillStyle = col; c.fillText(str, x, y);
+      w = c.measureText(str).width;
+    } else {
+      w = W5.label(c, str, x, y, col || COL.white, sz, align || 'center', mono);
+    }
+    c.restore();
+    return w;
+  };
+
+  O4.P = function (c, a, str, x, y, col, size, align, mono, maxW) {
+    if (a <= 0.02 || !str) return null;
+    const sz = maxW ? O4.fitSize(c, str, maxW - 28, size || 22, 16, mono) : (size || 22);
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    const r = W5.pill(c, str, x, y, col || COL.white, sz, align || 'center', mono);
+    c.restore();
+    return r;
+  };
+
+  /* 頂端步驟標題膠囊 & 底部收束字幕膠囊 */
+  O4.titlePill = function (c, a, str, col) {
+    return O4.P(c, a, str, 480, O4.KEY_Y, col || COL.white, 24, 'center', false, 880);
+  };
+
+  O4.caption = function (c, a, str, col, y) {
+    if (a <= 0.02 || !str) return;
+    const yy = y || O4.BOT_Y;
+    const sz = O4.fitSize(c, str, 884, 22, 16, false);
+    const w = Math.min(930, W5.tw(c, str, sz, false) + 42), h = 44;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.fillStyle = 'rgba(11,26,21,0.93)';
+    W5.rr(c, 480 - w / 2, yy - h / 2, w, h, 14); c.fill();
+    c.lineWidth = 2; c.strokeStyle = col || COL.yellow; c.stroke();
+    W5.label(c, str, 480, yy, col || COL.yellow, sz, 'center', false);
+    c.restore();
+  };
+
+  /* ── 黑板背景與實驗桌面 ── */
+  O4.backdrop = function (c, o) {
+    o = o || {};
+    const gy = o.bench || 540;
+    const g = c.createLinearGradient(0, 0, 0, gy);
+    g.addColorStop(0, '#10261f');
+    g.addColorStop(1, '#0d201a');
+    c.fillStyle = g; c.fillRect(0, 0, 960, 540);
+
+    const cell = o.cell || 40;
+    c.save();
+    c.strokeStyle = 'rgba(246,243,234,0.032)';
+    c.lineWidth = 1;
+    for (let x = cell; x < 960; x += cell) {
+      c.beginPath(); c.moveTo(x + 0.5, 32); c.lineTo(x + 0.5, gy); c.stroke();
+    }
+    for (let y = 32 + cell; y < gy; y += cell) {
+      c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(960, y + 0.5); c.stroke();
+    }
+    c.restore();
+
+    if (o.bench) {
+      const by = o.bench;
+      const tg = c.createLinearGradient(0, by, 0, by + 18);
+      tg.addColorStop(0, '#36564b');
+      tg.addColorStop(1, '#243c34');
+      c.fillStyle = tg; c.fillRect(0, by, 960, 18);
+      c.fillStyle = 'rgba(246,243,234,0.22)'; c.fillRect(0, by, 960, 2);
+      const bg2 = c.createLinearGradient(0, by + 18, 0, 540);
+      bg2.addColorStop(0, '#182c25');
+      bg2.addColorStop(1, '#0f1e19');
+      c.fillStyle = bg2; c.fillRect(0, by + 18, 960, 540 - by - 18);
+    }
+  };
+
+  O4.panel = function (c, x, y, w, h, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a;
+    if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.fillStyle = o.bg || 'rgba(23,51,42,0.84)';
+    W5.rr(c, x, y, w, h, o.r || 16); c.fill();
+    c.lineWidth = o.lw || 2.2;
+    c.strokeStyle = o.col || 'rgba(246,243,234,0.25)';
+    if (o.dash) c.setLineDash(o.dash);
+    c.stroke();
+    c.restore();
+  };
+
+  /* ── 化學式渲染（支援 _ 下標、^ 上標） ── */
+  function parseFx(str) {
+    const out = [];
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if ((ch === '_' || ch === '^') && i + 1 < str.length) {
+        let body = '';
+        if (str[i + 1] === '{') {
+          const j = str.indexOf('}', i + 2);
+          body = j > 0 ? str.slice(i + 2, j) : str.slice(i + 2);
+          i = j > 0 ? j : str.length;
+        } else {
+          body = str[i + 1]; i++;
+        }
+        out.push({ t: body, k: ch === '_' ? 'sub' : 'sup' });
+      } else if (/[0-9]/.test(ch) && out.length && (/[A-Za-z)\]]$/.test(out[out.length - 1].t) || out[out.length - 1].k === 'sub')) {
+        out.push({ t: ch, k: 'sub' });
+      } else {
+        if (out.length && out[out.length - 1].k === 'n') out[out.length - 1].t += ch;
+        else out.push({ t: ch, k: 'n' });
+      }
+    }
+    return out;
+  }
+
+  O4.fxW = function (c, str, size) {
+    const subSz = Math.max(15, Math.round(size * 0.72));
+    let w = 0;
+    c.save();
+    parseFx(str).forEach(p => {
+      c.font = W5.font(p.k === 'n' ? size : subSz, true);
+      w += c.measureText(p.t).width;
+    });
+    c.restore();
+    return w;
+  };
+
+  O4.fx = function (c, str, x, y, col, size, align, a, maxW) {
+    if (a != null && a <= 0.02) return 0;
+    let sz = size || 24;
+    if (maxW) {
+      while (sz > 16 && O4.fxW(c, str, sz) > maxW) sz -= 0.5;
+    }
+    const subSz = Math.max(15, Math.round(sz * 0.72));
+    const parts = parseFx(str);
+    c.save();
+    if (a != null) c.globalAlpha *= Math.min(1, a);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.lineJoin = 'round';
+    let total = 0;
+    parts.forEach(p => {
+      c.font = W5.font(p.k === 'n' ? sz : subSz, true);
+      p.w = c.measureText(p.t).width;
+      total += p.w;
+    });
+    let cx = align === 'left' ? x : align === 'right' ? x - total : x - total / 2;
+    parts.forEach(p => {
+      c.font = W5.font(p.k === 'n' ? sz : subSz, true);
+      const py = y + (p.k === 'sub' ? sz * 0.22 : p.k === 'sup' ? -sz * 0.32 : 0);
+      c.lineWidth = 5; c.strokeStyle = 'rgba(11,26,21,0.92)';
+      c.strokeText(p.t, cx, py);
+      c.fillStyle = col || COL.white;
+      c.fillText(p.t, cx, py);
+      cx += p.w;
+    });
+    c.restore();
+    return total;
+  };
+
+  O4.fxPill = function (c, a, str, x, y, col, size, maxW) {
+    if (a <= 0.02) return null;
+    let sz = size || 24;
+    if (maxW) {
+      while (sz > 16 && O4.fxW(c, str, sz) > maxW - 32) sz -= 0.5;
+    }
+    const w = O4.fxW(c, str, sz) + 32, h = sz + 18;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.fillStyle = 'rgba(11,26,21,0.92)';
+    W5.rr(c, x - w / 2, y - h / 2, w, h, h / 2); c.fill();
+    c.lineWidth = 2; c.strokeStyle = col || COL.yellow; c.stroke();
+    c.restore();
+    O4.fx(c, str, x, y, col || COL.yellow, sz, 'center', a);
+    return { x: x - w / 2, y: y - h / 2, w, h };
+  };
+
+  /* ── 傾斜印章與對錯標章 ── */
+  O4.stamp = function (c, str, x, y, col, slam, a, size, maxW) {
+    if ((a != null && a <= 0.02) || slam <= 0.01) return;
+    const e = ease(clamp01(slam));
+    const sc = lerp(1.5, 1.0, e);
+    const sz = O4.fitSize(c, str, (maxW || 420) - 38, size || 24, 16, false);
+    const w = W5.tw(c, str, sz, false) + 36, h = sz + 20;
+    c.save();
+    c.globalAlpha *= Math.min(1, (a == null ? 1 : a) * clamp01(slam * 2.2));
+    c.translate(x, y); c.rotate(-0.05); c.scale(sc, sc);
+    c.fillStyle = 'rgba(11,26,21,0.95)';
+    W5.rr(c, -w / 2, -h / 2, w, h, 10); c.fill();
+    c.lineWidth = 3.2; c.strokeStyle = col || COL.green; c.stroke();
+    c.lineWidth = 1.4; W5.rr(c, -w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 7); c.stroke();
+    const prev = W5.debug; W5.debug = false;
+    W5.label(c, str, 0, 0, col || COL.green, sz, 'center', false);
+    W5.debug = prev;
+    c.restore();
+  };
+
+  O4.okBadge = function (c, x, y, r, ok, k) {
+    const kk = k == null ? 1 : clamp01(k);
+    if (kk <= 0.02) return;
+    const rad = (r || 18) * (0.6 + 0.4 * ease(kk));
+    c.save(); c.globalAlpha *= Math.min(1, kk * 1.6);
+    c.fillStyle = ok ? COL.green : COL.coral;
+    c.beginPath(); c.arc(x, y, rad, 0, TAU); c.fill();
+    c.lineWidth = 2.5; c.strokeStyle = O4.INK; c.stroke();
+    c.strokeStyle = O4.INK; c.lineWidth = Math.max(3, rad * 0.22);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath();
+    if (ok) {
+      c.moveTo(x - rad * 0.42, y + rad * 0.04);
+      c.lineTo(x - rad * 0.10, y + rad * 0.36);
+      c.lineTo(x + rad * 0.46, y - rad * 0.32);
+    } else {
+      const d = rad * 0.36;
+      c.moveTo(x - d, y - d); c.lineTo(x + d, y + d);
+      c.moveTo(x + d, y - d); c.lineTo(x - d, y + d);
+    }
+    c.stroke();
+    c.restore();
+  };
+
+  /* ── 原子、葡萄糖六角單體、胺基酸單體、聚合物鏈、交聯橋 ── */
+  O4.atom = function (c, x, y, el, r, o) {
+    o = o || {};
+    const E = O4.EL[el] || O4.EL.C;
+    const rad = r || E.r;
+    const a = o.a == null ? 1 : o.a;
+    if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    if (o.glow) W5.glow(c, x, y, rad * 2.1, o.glow, 0.5);
+    const g = c.createRadialGradient(x - rad * 0.34, y - rad * 0.38, rad * 0.08, x, y, rad);
+    g.addColorStop(0, 'rgba(255,255,255,0.92)');
+    g.addColorStop(0.32, E.col);
+    g.addColorStop(1, W5.mix(E.col, E.rim, 0.58));
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, rad, 0, TAU); c.fill();
+    c.lineWidth = 2; c.strokeStyle = E.rim; c.stroke();
+    if (o.label !== false && rad >= 14) {
+      const fsz = Math.max(16, Math.round(rad * (el.length > 1 ? 0.78 : 0.9)));
+      c.font = W5.font(fsz, true); c.textAlign = 'center'; c.textBaseline = 'middle';
+      if (E.txt === '#ffffff') {
+        c.lineJoin = 'round'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(11,26,21,0.85)';
+        c.strokeText(el, x, y + 0.5);
+      }
+      c.fillStyle = E.txt; c.fillText(el, x, y + 0.5);
+    }
+    c.restore();
+  };
+
+  O4.bond = function (c, x0, y0, x1, y1, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const order = o.order || 1, lw = o.lw || 5;
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len, gap = o.gap || 6.5;
+    c.save(); c.globalAlpha *= Math.min(1, a); c.lineCap = 'round';
+    if (o.dash) c.setLineDash(o.dash);
+    for (let i = 0; i < order; i++) {
+      const off = (i - (order - 1) / 2) * gap;
+      c.strokeStyle = 'rgba(11,26,21,0.9)'; c.lineWidth = lw + 3;
+      c.beginPath(); c.moveTo(x0 + nx * off, y0 + ny * off); c.lineTo(x1 + nx * off, y1 + ny * off); c.stroke();
+      c.strokeStyle = o.col || '#d9e2dd'; c.lineWidth = lw;
+      c.beginPath(); c.moveTo(x0 + nx * off, y0 + ny * off); c.lineTo(x1 + nx * off, y1 + ny * off); c.stroke();
+    }
+    c.restore();
+  };
+
+  /* 葡萄糖六角環單體 */
+  O4.hexGlucose = function (c, x, y, r, col, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const fill = col || COL.yellow;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    if (o.glow) W5.glow(c, x, y, r * 2.1, fill, 0.42);
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const ang = i * Math.PI / 3;
+      const px = x + Math.cos(ang) * r, py = y + Math.sin(ang) * r * 0.88;
+      i ? c.lineTo(px, py) : c.moveTo(px, py);
+    }
+    c.closePath();
+    const g = c.createLinearGradient(x - r, y - r, x + r, y + r);
+    g.addColorStop(0, W5.mix(fill, '#ffffff', 0.35));
+    g.addColorStop(0.55, fill);
+    g.addColorStop(1, W5.mix(fill, '#0b1a15', 0.42));
+    c.fillStyle = g; c.fill();
+    c.lineWidth = o.lw || 2.4; c.strokeStyle = o.rim || O4.INK; c.stroke();
+    /* 環上氧原子小紅點示意 */
+    if (r >= 13 && o.ringO !== false) {
+      c.fillStyle = '#ff5d4d';
+      c.beginPath(); c.arc(x + Math.cos(-Math.PI / 3) * r, y + Math.sin(-Math.PI / 3) * r * 0.88, Math.max(3, r * 0.2), 0, TAU);
+      c.fill();
+    }
+    c.restore();
+  };
+
+  /* 胺基酸彩色圓珠單體 */
+  O4.aminoBead = function (c, x, y, r, col, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    if (o.glow) W5.glow(c, x, y, r * 2.0, col, 0.42);
+    W5.ball(c, x, y, r, col);
+    c.lineWidth = 2; c.strokeStyle = O4.INK;
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
+    c.restore();
+  };
+
+  /* 迴紋針單體（比喻用） */
+  O4.paperclip = function (c, x, y, w, h, col, rot, a) {
+    if (a != null && a <= 0.02) return;
+    c.save();
+    if (a != null) c.globalAlpha *= Math.min(1, a);
+    c.translate(x, y); if (rot) c.rotate(rot);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    const path = () => {
+      c.beginPath();
+      c.moveTo(-w * 0.3, -h * 0.18);
+      c.lineTo(w * 0.36, -h * 0.18);
+      c.arc(w * 0.36, 0, h * 0.38, -Math.PI / 2, Math.PI / 2);
+      c.lineTo(-w * 0.38, h * 0.38);
+      c.arc(-w * 0.38, 0, h * 0.46, Math.PI / 2, -Math.PI / 2);
+      c.lineTo(w * 0.24, -h * 0.46);
+    };
+    c.strokeStyle = O4.INK; c.lineWidth = 6.5; path(); c.stroke();
+    c.strokeStyle = col || COL.teal; c.lineWidth = 3.6; path(); c.stroke();
+    c.restore();
+  };
+
+  /* 柔順高分子長鏈 */
+  O4.polymerChain = function (c, pts, col, lw, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a;
+    if (a <= 0.02 || pts.length < 2) return;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    const drawPts = () => {
+      c.beginPath();
+      pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
+    };
+    c.strokeStyle = 'rgba(11,26,21,0.88)'; c.lineWidth = (lw || 6) + 3.5; drawPts(); c.stroke();
+    c.strokeStyle = col || COL.teal; c.lineWidth = lw || 6; drawPts(); c.stroke();
+    if (o.beads) {
+      const step = o.beadStep || 4, br = o.beadR || 5.5;
+      for (let i = 0; i < pts.length; i += step) {
+        W5.ball(c, pts[i].x, pts[i].y, br, col || COL.teal);
+      }
+    }
+    c.restore();
+  };
+
+  /* 交聯橋（硼砂搭橋／熱固性立體交聯鍵） */
+  O4.crossBridge = function (c, x0, y0, x1, y1, col, k) {
+    const kk = k == null ? 1 : clamp01(k);
+    if (kk <= 0.02) return;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    const ex0 = lerp(mx, x0, ease(kk)), ey0 = lerp(my, y0, ease(kk));
+    const ex1 = lerp(mx, x1, ease(kk)), ey1 = lerp(my, y1, ease(kk));
+    c.save(); c.globalAlpha *= Math.min(1, kk * 1.3);
+    c.lineCap = 'round';
+    c.strokeStyle = O4.INK; c.lineWidth = 7;
+    c.beginPath(); c.moveTo(ex0, ey0); c.lineTo(ex1, ey1); c.stroke();
+    c.strokeStyle = '#ffffff'; c.lineWidth = 3.5;
+    c.beginPath(); c.moveTo(ex0, ey0); c.lineTo(ex1, ey1); c.stroke();
+    W5.glow(c, mx, my, 15, col || COL.coral, 0.55);
+    W5.ball(c, mx, my, 6.5, col || COL.coral);
+    c.restore();
+  };
+
+  /* ── 放大鏡（含虛線引線與外框手把） ── */
+  O4.loupe = function (c, cx, cy, r, k, paint, o) {
+    o = o || {};
+    const kk = k == null ? 1 : clamp01(k);
+    if (kk <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, kk);
+    if (o.from) {
+      c.save();
+      c.setLineDash([6, 6]);
+      c.strokeStyle = o.leadCol || 'rgba(255,224,102,0.65)';
+      c.lineWidth = 2.2;
+      const ang = Math.atan2(o.from[1] - cy, o.from[0] - cx);
+      c.beginPath();
+      c.moveTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+      c.lineTo(o.from[0], o.from[1]);
+      c.stroke();
+      c.fillStyle = o.leadCol || COL.yellow;
+      c.beginPath(); c.arc(o.from[0], o.from[1], 4.5, 0, TAU); c.fill();
+      c.restore();
+    }
+    /* 鏡面底色與裁切繪製 */
+    c.fillStyle = o.bg || '#0a1914';
+    c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill();
+    c.save();
+    c.beginPath(); c.arc(cx, cy, r - 2, 0, TAU); c.clip();
+    if (paint) paint(c);
+    /* 玻璃微反光 */
+    const gl = c.createLinearGradient(cx - r, cy - r, cx + r * 0.4, cy + r * 0.4);
+    gl.addColorStop(0, 'rgba(255,255,255,0.10)');
+    gl.addColorStop(0.45, 'rgba(255,255,255,0)');
+    c.fillStyle = gl; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+    c.restore();
+
+    /* 鏡框與木柄 */
+    const ha = o.handleAng == null ? 0.78 : o.handleAng;
+    if (o.handle !== false) {
+      c.save();
+      c.lineCap = 'round';
+      c.strokeStyle = O4.INK; c.lineWidth = 15;
+      c.beginPath(); c.moveTo(cx + Math.cos(ha) * (r + 2), cy + Math.sin(ha) * (r + 2));
+      c.lineTo(cx + Math.cos(ha) * (r + 34), cy + Math.sin(ha) * (r + 34)); c.stroke();
+      c.strokeStyle = '#c89d66'; c.lineWidth = 10;
+      c.beginPath(); c.moveTo(cx + Math.cos(ha) * (r + 2), cy + Math.sin(ha) * (r + 2));
+      c.lineTo(cx + Math.cos(ha) * (r + 34), cy + Math.sin(ha) * (r + 34)); c.stroke();
+      c.restore();
+    }
+    c.lineWidth = 6.5; c.strokeStyle = O4.INK;
+    c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke();
+    c.lineWidth = 3.8; c.strokeStyle = o.rim || COL.yellow;
+    c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke();
+    c.restore();
+  };
+
+  /* ── 實驗室器材：火焰、酒精燈、燈帽、火柴、護目鏡、燒杯、滴管、鑷子、玻棒、布料樣本 ── */
+  O4.flame = function (c, x, y, h, t, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a;
+    if (a <= 0.02 || h <= 2) return;
+    const w = o.w || h * 0.36;
+    const fl = 1 + 0.06 * Math.sin(t * 16 + (o.seed || 0)) + 0.04 * Math.sin(t * 27 + 1.3);
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    W5.glow(c, x, y - h * 0.42, h * 0.95, o.glowCol || '#ffa640', 0.32);
+    const layer = (sc, col) => {
+      const hh = h * sc * fl, ww = w * sc;
+      const sway = Math.sin(t * 8.5 + sc * 2 + (o.seed || 0)) * ww * 0.15;
+      c.fillStyle = col;
+      c.beginPath();
+      c.moveTo(x - ww * 0.65, y);
+      c.bezierCurveTo(x - ww * 1.15, y - hh * 0.38, x - ww * 0.36 + sway, y - hh * 0.72, x + sway, y - hh);
+      c.bezierCurveTo(x + ww * 0.36 + sway, y - hh * 0.72, x + ww * 1.15, y - hh * 0.38, x + ww * 0.65, y);
+      c.quadraticCurveTo(x, y + ww * 0.25, x - ww * 0.65, y);
+      c.fill();
+    };
+    layer(1.0, o.outer || 'rgba(255,128,56,0.92)');
+    layer(0.68, o.mid || 'rgba(255,216,88,0.95)');
+    layer(0.36, 'rgba(130,210,255,0.88)');
+    c.restore();
+  };
+
+  O4.lamp = function (c, x, botY, o) {
+    o = o || {};
+    const s = o.s || 1, a = o.a == null ? 1 : o.a;
+    if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.translate(x, botY); c.scale(s, s);
+    /* 玻璃燈壺 */
+    const g = c.createLinearGradient(-42, 0, 42, 0);
+    g.addColorStop(0, 'rgba(165,220,238,0.34)');
+    g.addColorStop(0.5, 'rgba(225,248,255,0.16)');
+    g.addColorStop(1, 'rgba(120,188,212,0.34)');
+    c.fillStyle = g; c.strokeStyle = 'rgba(215,242,250,0.85)'; c.lineWidth = 2.4;
+    c.beginPath();
+    c.moveTo(-38, 0);
+    c.bezierCurveTo(-52, -10, -48, -44, -18, -56);
+    c.lineTo(-14, -68); c.lineTo(14, -68); c.lineTo(18, -56);
+    c.bezierCurveTo(48, -44, 52, -10, 38, 0);
+    c.closePath(); c.fill(); c.stroke();
+    /* 內部酒精液面 */
+    c.fillStyle = 'rgba(155,212,255,0.38)';
+    c.beginPath();
+    c.moveTo(-35, -2);
+    c.bezierCurveTo(-44, -10, -42, -26, -30, -34);
+    c.lineTo(30, -34);
+    c.bezierCurveTo(42, -26, 44, -10, 35, -2);
+    c.closePath(); c.fill();
+    /* 瓷燈芯座＋棉芯 */
+    c.fillStyle = '#9aa7ad'; c.strokeStyle = O4.INK; c.lineWidth = 2;
+    W5.rr(c, -13, -78, 26, 12, 3); c.fill(); c.stroke();
+    c.fillStyle = o.on ? '#3c3128' : '#efe7d2';
+    c.fillRect(-3.5, -90, 7, 13);
+    c.restore();
+    if (o.on && (o.fk == null || o.fk > 0.02)) {
+      const fk = o.fk == null ? 1 : o.fk;
+      O4.flame(c, x, botY - 88 * s, (o.fh || 74) * s * fk, o.t || 0, { a, seed: o.seed || 1 });
+    }
+  };
+
+  O4.lampCap = function (c, x, botY, o) {
+    o = o || {};
+    const s = o.s || 1, a = o.a == null ? 1 : o.a;
+    if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.translate(x, botY); c.scale(s, s);
+    c.fillStyle = 'rgba(190,228,242,0.24)';
+    c.strokeStyle = 'rgba(225,245,252,0.82)'; c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(-19, 0); c.lineTo(-19, -22);
+    c.quadraticCurveTo(-19, -40, 0, -40);
+    c.quadraticCurveTo(19, -40, 19, -22);
+    c.lineTo(19, 0); c.closePath();
+    c.fill(); c.stroke();
+    c.restore();
+  };
+
+  O4.smoke = function (c, x0, y0, t, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const n = o.n || 9, h = o.h || 110, col = o.col || '#b9c4be', sp = o.spread || 22, r0 = o.r || 8;
+    c.save();
+    for (let i = 0; i < n; i++) {
+      const u = ((t * (o.speed || 0.42) + i / n) % 1 + 1) % 1;
+      const al = a * Math.sin(u * Math.PI) * 0.55;
+      if (al <= 0.01) continue;
+      const px = x0 + Math.sin(u * 5.2 + i * 1.9) * sp * u;
+      const py = y0 - u * h;
+      const pr = r0 * (0.65 + 1.35 * u);
+      W5.glow(c, px, py, pr * 1.6, col, al);
+    }
+    c.restore();
+  };
+
+  O4.goggles = function (c, x, y, o) {
+    o = o || {};
+    const s = o.s || 1, a = o.a == null ? 1 : o.a;
+    if (a <= 0.02) return;
+    const on = !!o.on;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.translate(x, y); c.scale(s, s);
+    c.strokeStyle = on ? COL.yellow : '#9fb0a8'; c.lineWidth = 3.5;
+    c.fillStyle = on ? 'rgba(77,210,255,0.34)' : 'rgba(190,225,240,0.18)';
+    W5.rr(c, -46, -15, 40, 28, 10); c.fill(); c.stroke();
+    W5.rr(c, 6, -15, 40, 28, 10); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(-6, -3); c.quadraticCurveTo(0, -10, 6, -3); c.stroke();
+    c.restore();
+  };
+
+  O4.beaker = function (c, cx, botY, w, h, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const x0 = cx - w / 2, x1 = cx + w / 2, topY = botY - h;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.fillStyle = 'rgba(185,228,242,0.09)';
+    W5.rr(c, x0, topY, w, h, 8); c.fill();
+    if (o.level && o.level > 0.01) {
+      const lh = (h - 6) * clamp01(o.level), ly = botY - 3 - lh;
+      c.save();
+      W5.rr(c, x0 + 3, topY + 2, w - 6, h - 5, 6); c.clip();
+      c.fillStyle = o.liq || 'rgba(85,180,245,0.45)';
+      c.beginPath();
+      const wob = o.wob || 0, ph = o.phase || 0;
+      c.moveTo(x0, ly);
+      for (let x = x0; x <= x1; x += 8) {
+        c.lineTo(x, ly + Math.sin((x - x0) * 0.08 + ph) * wob);
+      }
+      c.lineTo(x1, botY); c.lineTo(x0, botY); c.closePath(); c.fill();
+      c.strokeStyle = o.meniscus || 'rgba(225,246,255,0.72)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(x0 + 3, ly); c.lineTo(x1 - 3, ly); c.stroke();
+      c.restore();
+    }
+    /* 杯壁與刻度（後畫，不壓液體） */
+    c.strokeStyle = 'rgba(225,245,255,0.86)'; c.lineWidth = 2.8;
+    c.beginPath();
+    c.moveTo(x0 - 5, topY); c.lineTo(x0, topY + 5);
+    c.lineTo(x0, botY - 7); c.arcTo(x0, botY, x0 + 8, botY, 7);
+    c.lineTo(x1 - 8, botY); c.arcTo(x1, botY, x1, botY - 7, 7);
+    c.lineTo(x1, topY);
+    c.stroke();
+    c.strokeStyle = 'rgba(225,245,255,0.42)'; c.lineWidth = 1.6;
+    for (let i = 1; i <= 3; i++) {
+      const gy = botY - (h * 0.22 * i);
+      c.beginPath(); c.moveTo(x1 - 14, gy); c.lineTo(x1 - 4, gy); c.stroke();
+    }
+    c.fillStyle = 'rgba(255,255,255,0.18)';
+    W5.rr(c, x0 + 6, topY + 12, 5, h - 24, 2.5); c.fill();
+    c.restore();
+  };
+
+  /* 織紋布料樣本 */
+  O4.swatch = function (c, cx, cy, w, h, col, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.translate(cx, cy); if (o.rot) c.rotate(o.rot);
+    c.fillStyle = col || '#f0ece1';
+    W5.rr(c, -w / 2, -h / 2, w, h, o.r || 6); c.fill();
+    c.save();
+    W5.rr(c, -w / 2, -h / 2, w, h, o.r || 6); c.clip();
+    c.strokeStyle = 'rgba(11,26,21,0.14)'; c.lineWidth = 1.2;
+    for (let x = -w / 2 + 7; x < w / 2; x += 8) {
+      c.beginPath(); c.moveTo(x, -h / 2); c.lineTo(x, h / 2); c.stroke();
+    }
+    for (let y = -h / 2 + 7; y < h / 2; y += 8) {
+      c.beginPath(); c.moveTo(-w / 2, y); c.lineTo(w / 2, y); c.stroke();
+    }
+    c.restore();
+    c.lineWidth = 2; c.strokeStyle = o.rim || 'rgba(11,26,21,0.55)';
+    W5.rr(c, -w / 2, -h / 2, w, h, o.r || 6); c.stroke();
+    c.restore();
+  };
+
+  /* 金屬鑷子（尖端在 tx, ty；往柄端延伸角度 ang） */
+  O4.tweezers = function (c, tx, ty, ang, len, gap, a) {
+    if (a != null && a <= 0.02) return;
+    const L2 = len || 125, gp = gap == null ? 6 : gap;
+    c.save();
+    if (a != null) c.globalAlpha *= Math.min(1, a);
+    c.translate(tx, ty); c.rotate(ang || 0);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.strokeStyle = O4.INK; c.lineWidth = 8.5;
+    c.beginPath();
+    c.moveTo(0, -gp); c.lineTo(L2, -3);
+    c.moveTo(0, gp);  c.lineTo(L2, 3);
+    c.stroke();
+    c.strokeStyle = '#c4d0d4'; c.lineWidth = 4.6;
+    c.beginPath();
+    c.moveTo(0, -gp); c.lineTo(L2, -3);
+    c.moveTo(0, gp);  c.lineTo(L2, 3);
+    c.stroke();
+    c.restore();
+  };
+
+  /* ── 實驗拉力夾具＋力箭頭（不畫手：夾住材料左右端施力拉開，dir = -1 向左拉 / +1 向右拉） ── */
+  O4.pullClamp = function (c, x, y, dir, col, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a;
+    if (a <= 0.02) return;
+    const d = dir < 0 ? -1 : 1;
+    const h = o.h || 38, len = o.arrowLen || 52;
+    c.save();
+    c.globalAlpha *= Math.min(1, a);
+    /* 夾頭本體夾住端點 x */
+    c.fillStyle = '#c8d5d8'; c.strokeStyle = O4.INK; c.lineWidth = 2.4;
+    W5.rr(c, d < 0 ? x - 18 : x - 4, y - h / 2, 22, h, 5); c.fill(); c.stroke();
+    c.fillStyle = '#526468';
+    W5.rr(c, d < 0 ? x - 28 : x + 16, y - 9, 12, 18, 3); c.fill(); c.stroke();
+    /* 夾齒防滑紋 */
+    c.strokeStyle = 'rgba(11,26,21,0.45)'; c.lineWidth = 1.6;
+    [-9, 0, 9].forEach(dy => {
+      c.beginPath();
+      c.moveTo(x + (d < 0 ? -13 : 1), y + dy);
+      c.lineTo(x + (d < 0 ? -3 : 11), y + dy);
+      c.stroke();
+    });
+    /* 深邊力箭頭（比照 organics_1 畫法） */
+    const ax0 = x + d * 30, ax1 = ax0 + d * len;
+    W5.arrow(c, ax0, y, ax1, y, 'rgba(11,26,21,0.88)', 9, 18);
+    W5.arrow(c, ax0, y, ax1, y, col || COL.yellow, 5, 14);
+    c.restore();
+  };
+
+  /* ── 氣味分子擴散波紋（不畫手：表現燃燒氣味往上飄散至嗅覺檢測區） ── */
+  O4.odorWaves = function (c, x0, y0, x1, y1, t, col, a) {
+    if (a != null && a <= 0.02) return;
+    c.save();
+    if (a != null) c.globalAlpha *= Math.min(1, a);
+    c.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const p = ((t * 0.65 + i / 3) % 1);
+      const al = Math.sin(p * Math.PI) * 0.85;
+      const cx = lerp(x0, x1, p) + Math.sin(p * 5 + i) * 8;
+      const cy = lerp(y0, y1, p);
+      const r = 10 + p * 14;
+      c.save();
+      c.globalAlpha *= al;
+      c.strokeStyle = col || COL.yellow;
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.arc(cx, cy, r, -Math.PI * 0.78, -Math.PI * 0.18);
+      c.stroke();
+      c.fillStyle = col || COL.yellow;
+      c.beginPath();
+      c.arc(cx - 5 + i * 4, cy - r - 3, 2.6, 0, TAU);
+      c.fill();
+      c.restore();
+    }
+    c.restore();
+  };
+
+  /* ── 玻璃棒與沿玻棒倒液體（AGENTS 3.2 化學實驗操作畫法：順時針傾倒、尖脣貼玻棒 P、水平液面面積守恆、順玻棒引流） ── */
+  O4.glassRod = function (c, x0, y0, x1, y1, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    c.save(); c.globalAlpha *= Math.min(1, a); c.lineCap = 'round';
+    c.strokeStyle = 'rgba(11,26,21,0.75)'; c.lineWidth = 8.5;
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.strokeStyle = 'rgba(215,240,252,0.92)'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.65)'; c.lineWidth = 1.8;
+    c.beginPath(); c.moveTo(x0 - 1.2, y0); c.lineTo(x1 - 1.2, y1); c.stroke();
+    c.restore();
+  };
+
+  function polyAreaBelow(pts, Y) {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length], ia = a.y >= Y, ib = b.y >= Y;
+      if (ia) out.push(a);
+      if (ia !== ib) {
+        const k = (Y - a.y) / (b.y - a.y);
+        out.push({ x: a.x + (b.x - a.x) * k, y: Y });
+      }
+    }
+    let s = 0;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[i], b = out[(i + 1) % out.length];
+      s += a.x * b.y - b.x * a.y;
+    }
+    return Math.abs(s) / 2;
+  }
+  function rot2(x, y, a) {
+    const cs = Math.cos(a), sn = Math.sin(a);
+    return { x: x * cs - y * sn, y: x * sn + y * cs };
+  }
+  function vesselLevel(shape, a, area) {
+    const pts = shape.map(p => rot2(p[0], p[1], a));
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i].y < lo) lo = pts[i].y;
+      if (pts[i].y > hi) hi = pts[i].y;
+    }
+    if (area <= 0.5) return hi;
+    for (let it = 0; it < 26; it++) {
+      const mid = (lo + hi) / 2;
+      if (polyAreaBelow(pts, mid) > area) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+  function vesselTiltFor(shape, lip, area) {
+    const reachesLip = th => {
+      const q = rot2(lip[0], lip[1], th);
+      return vesselLevel(shape, th, area) <= q.y + 0.5;
+    };
+    if (reachesLip(0.18)) return 0.18;
+    let lo = 0.18, hi = 1.76;
+    if (!reachesLip(hi)) return hi;
+    for (let it = 0; it < 22; it++) {
+      const mid = (lo + hi) / 2;
+      if (reachesLip(mid)) hi = mid; else lo = mid;
+    }
+    return hi;
+  }
+  function chordAtY(pts, Y) {
+    const xs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if ((a.y <= Y && b.y > Y) || (b.y <= Y && a.y > Y)) {
+        xs.push(a.x + (b.x - a.x) * ((Y - a.y) / (b.y - a.y)));
+      }
+    }
+    if (xs.length < 2) return null;
+    xs.sort((p, q) => p - q);
+    return [xs[0], xs[xs.length - 1]];
+  }
+
+  O4.pourAlongRod = function (c, o) {
+    const alpha = o.a == null ? 1 : o.a;
+    if (alpha <= 0.02) return null;
+    const rod = o.rod;
+    const uLip = o.uLip == null ? 0.18 : o.uLip;
+    const P = { x: lerp(rod.tx, rod.bx, uLip), y: lerp(rod.ty, rod.by, uLip) };
+    const isBeaker = o.kind !== 'tube';
+    const R = o.R || (isBeaker ? 30 : 15);
+    const H = o.H || (isBeaker ? 86 : 140);
+    const ri = R - 2.2;
+
+    const shape = [];
+    let outerLip, innerLip;
+    if (isBeaker) {
+      const rb = ri * 0.92;
+      shape.push([-ri, 2], [ri + 4, 0], [ri, 10], [rb, H - 5], [rb - 4, H - 2], [-(rb - 4), H - 2], [-rb, H - 5]);
+      outerLip = [R + 5, -1];
+      innerLip = [ri + 3, 0.5];
+    } else {
+      shape.push([-ri, 2], [ri, 2], [ri, H - R]);
+      for (let k = 1; k <= 7; k++) {
+        const th = (k / 8) * Math.PI;
+        shape.push([Math.cos(th) * ri, H - R + Math.sin(th) * ri]);
+      }
+      shape.push([-ri, H - R]);
+      outerLip = [R + 1, 0];
+      innerLip = [ri, 2];
+    }
+
+    const fullPts = shape.map(p => ({ x: p[0], y: p[1] }));
+    const fullArea = polyAreaBelow(fullPts, -1e9);
+    const f0 = o.fill0 == null ? 0.52 : o.fill0;
+    const f1 = o.fill1 == null ? 0.0 : o.fill1;
+    const pourP = clamp01(o.pourP == null ? 0 : o.pourP);
+    const appP = clamp01(o.approachP == null ? 1 : o.approachP);
+    const curFill = lerp(f0, f1, pourP);
+    const area = Math.max(0, curFill * fullArea);
+
+    const rawStart = vesselTiltFor(shape, innerLip, f0 * fullArea) + 0.015;
+    const startTilt = isBeaker ? rawStart : Math.max(1.71, rawStart);
+    const pourTilt = isBeaker
+      ? (area > 1 ? vesselTiltFor(shape, innerLip, area) + 0.022 : 1.72)
+      : lerp(1.71, 1.92, ease(pourP));
+    const targetAng = pourP > 0 ? Math.max(startTilt, pourTilt) : lerp(o.from ? (o.from.ang || 0.15) : 0.35, startTilt, ease(appP));
+
+    const lipRot = rot2(outerLip[0], outerLip[1], targetAng);
+    const anchorX = P.x - lipRot.x, anchorY = P.y - lipRot.y;
+    const ox = o.from && appP < 1 ? lerp(o.from.x, anchorX, ease(appP)) : anchorX;
+    const oy = o.from && appP < 1 ? lerp(o.from.y, anchorY, ease(appP)) - Math.sin(appP * Math.PI) * 20 : anchorY;
+
+    c.save();
+    c.globalAlpha *= Math.min(1, alpha);
+
+    /* 1. 玻璃棒斜靠於接收燒杯內 */
+    O4.glassRod(c, rod.tx, rod.ty, rod.bx, rod.by, { a: 1 });
+
+    /* 2. 液流緊貼玻璃棒表面順流而下（不懸空拋射） */
+    const flowing = appP >= 0.96 && pourP > 0.01 && pourP < 0.985;
+    if (flowing && o.surfY != null) {
+      const uEnd = clamp01((o.surfY - rod.ty) / (rod.by - rod.ty));
+      const endPt = { x: lerp(rod.tx, rod.bx, uEnd), y: lerp(rod.ty, rod.by, uEnd) };
+      const rdx = rod.bx - rod.tx, rdy = rod.by - rod.ty, rlen = Math.hypot(rdx, rdy) || 1;
+      const nx = (-rdy / rlen) * -2.6, ny = (rdx / rlen) * -2.6;
+      c.save();
+      c.strokeStyle = o.colTop || o.col || 'rgba(130,225,255,0.92)';
+      c.lineWidth = 4.6; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(P.x + nx, P.y + ny + 1);
+      c.lineTo(endPt.x + nx, endPt.y + ny);
+      c.stroke();
+      const tt = o.t || 0;
+      c.fillStyle = 'rgba(235,252,255,0.92)';
+      for (let i = 0; i < 5; i++) {
+        const u = (tt * 1.65 + i / 5) % 1;
+        c.beginPath();
+        c.arc(lerp(P.x + nx, endPt.x + nx, u), lerp(P.y + ny + 1, endPt.y + ny, u), 2.1, 0, TAU);
+        c.fill();
+      }
+      c.restore();
+    }
+
+    /* 3. 傾斜容器背底 */
+    const outerPath = () => {
+      c.beginPath();
+      if (isBeaker) {
+        const rb = R * 0.92;
+        c.moveTo(-R, 0);
+        c.lineTo(-rb, H - 6);
+        c.quadraticCurveTo(-rb, H, -(rb - 6), H);
+        c.lineTo(rb - 6, H);
+        c.quadraticCurveTo(rb, H, rb, H - 6);
+        c.lineTo(R, 10);
+        c.lineTo(R + 6, -1);
+      } else {
+        c.moveTo(-R, 0);
+        c.lineTo(-R, H - R);
+        c.arc(0, H - R, R, Math.PI, 0, true);
+        c.lineTo(R, 0);
+      }
+    };
+
+    c.save();
+    c.translate(ox, oy); c.rotate(targetAng);
+    c.fillStyle = 'rgba(185,228,244,0.12)';
+    outerPath(); c.closePath(); c.fill();
+    c.restore();
+
+    /* 4. 永遠水平的液面＋面積守恆立體橢圓液面 */
+    const wPts = shape.map(p => {
+      const q = rot2(p[0], p[1], targetAng);
+      return { x: ox + q.x, y: oy + q.y };
+    });
+    if (area > 2) {
+      const lvRel = vesselLevel(shape, targetAng, area);
+      const surfWorldY = oy + lvRel;
+      c.save();
+      c.beginPath();
+      wPts.forEach((p, idx) => idx ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
+      c.closePath(); c.clip();
+
+      const lg = c.createLinearGradient(0, surfWorldY, 0, surfWorldY + R * 2.2);
+      lg.addColorStop(0, o.colTop || o.col || 'rgba(130,225,255,0.86)');
+      lg.addColorStop(1, o.col || 'rgba(77,195,245,0.80)');
+      c.fillStyle = lg;
+      c.fillRect(ox - H - 40, surfWorldY, (H + 40) * 2, H * 2);
+
+      const ch = chordAtY(wPts, surfWorldY + 0.8);
+      if (ch) {
+        const midX = (ch[0] + ch[1]) / 2, rx = Math.max(2, (ch[1] - ch[0]) / 2);
+        const ry = Math.min(6.5, rx * 0.16);
+        c.fillStyle = o.meniscusCol || 'rgba(220,248,255,0.62)';
+        c.beginPath(); c.ellipse(midX, surfWorldY + 0.8, rx, ry, 0, 0, TAU); c.fill();
+        c.strokeStyle = 'rgba(240,253,255,0.88)'; c.lineWidth = 1.6;
+        c.beginPath(); c.ellipse(midX, surfWorldY + 0.8, rx, ry, 0, 0, TAU); c.stroke();
+      } else {
+        c.fillStyle = 'rgba(240,253,255,0.82)';
+        c.fillRect(ox - H - 40, surfWorldY, (H + 40) * 2, 2);
+      }
+      c.restore();
+    }
+
+    /* 5. 容器玻璃外框與立體杯口環 */
+    c.save();
+    c.translate(ox, oy); c.rotate(targetAng);
+    c.strokeStyle = 'rgba(225,246,255,0.90)';
+    c.lineWidth = 2.6; c.lineJoin = 'round'; c.lineCap = 'round';
+    outerPath(); c.stroke();
+    c.strokeStyle = 'rgba(225,248,255,0.82)';
+    c.lineWidth = 2.1;
+    c.beginPath();
+    c.ellipse(isBeaker ? 2 : 0, 0, isBeaker ? R + 2 : R, isBeaker ? R * 0.21 : R * 0.24, 0, 0, TAU);
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.24)';
+    W5.rr(c, -R + 4, 12, 3.2, H - (isBeaker ? 24 : R + 16), 1.6); c.fill();
+    c.restore();
+
+    c.restore();
+    return { P, ox, oy, ang: targetAng };
+  };
+
+  /* ── [natural] 水分子 H₂O（V 形：O 珊瑚紅＋兩個 H 米白；ang＝兩個 H 所朝的方向；r＝O 半徑） ── */
+  O4.water = function (c, x, y, r, ang, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return;
+    const hr = r * 0.62, d = r * 1.02;
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    if (o.glow) W5.glow(c, x, y, r * 2.6, o.glow, 0.5);
+    [-0.91, 0.91].forEach(da => {
+      const hx = x + Math.cos(ang + da) * d, hy = y + Math.sin(ang + da) * d;
+      W5.ball(c, hx, hy, hr, '#f6f3ea');
+      c.lineWidth = 1.3; c.strokeStyle = '#6d7a74';
+      c.beginPath(); c.arc(hx, hy, hr, 0, TAU); c.stroke();
+    });
+    W5.ball(c, x, y, r, '#ff5d4d');
+    c.lineWidth = 1.5; c.strokeStyle = '#5a1612';
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
+    c.restore();
+  };
+
+
+
+  /* ── [saponif] 肥皂分子＝脂肪酸鈉「小蝌蚪」（長碳鏈尾＋ −COO⁻ Na⁺ 頭；示意）──
+     (x, y)＝羧基 C（頭中心）；尾巴往 o.ang 方向（預設 0＝向右）延伸。皂化、鹽析、微胞、硬水動畫共用，讓學生認得是同一個分子。
+     o.detail（預設 true）：原子模式——與 nutri 第 4 步三酸甘油酯的脂肪酸鏈同色同形（C 深灰藍、鍵 #e9dcc2、羰基 C=O 珊瑚紅，NC=14、間距 25）
+       ・o.o2   第二個 O（羧酸根 −O⁻，0..1；0＝還是酯／尚未接上）　・o.halo 頭部負電藍光環（0..1）
+     o.detail=false：簡化模式（小尺寸用）——藍色圓頭（負電）＋米色鋸齒尾線，o.r 頭半徑（預設 12）
+     共通：o.s 縮放、o.t 時間、o.ph 相位、o.wig 尾巴擺幅（預設 15）、o.n 尾碳數（預設 14）、o.pitch（預設 25）、
+           o.na Na⁺（琥珀 #ffb347，0..1）、o.naX/o.naY Na⁺ 相對位置（預設 -44, 4）、o.a 透明度、o.tailCol 尾巴鍵色。
+     畫面上的文字標籤由各動畫自己加（本函式不畫字）。 */
+  O4.saponifSoap = function (c, x, y, o) {
+    o = o || {};
+    const a = o.a == null ? 1 : o.a; if (a <= 0.02) return null;
+    const s = o.s || 1, n = o.n || 14, pitch = o.pitch || 25, wig = o.wig == null ? 15 : o.wig;
+    const t = o.t || 0, ph = o.ph || 0, detail = o.detail !== false;
+    const tailCol = o.tailCol || '#e9dcc2';
+    c.save(); c.globalAlpha *= Math.min(1, a);
+    c.translate(x, y); if (o.ang) c.rotate(o.ang); c.scale(s, s);
+    const pts = [];
+    for (let q = 0; q <= n; q++) {
+      const amp = wig * Math.pow(q / n, 1.3);
+      pts.push({ x: q * pitch, y: (q % 2 ? -8 : 8) * (q ? 1 : 0) + amp * Math.sin(q * 0.55 - t * 2.6 + ph) });
+    }
+    const halo = clamp01(o.halo || 0), na = clamp01(o.na || 0);
+    const nx = o.naX == null ? -44 : o.naX, ny = o.naY == null ? 4 : o.naY;
+    const glyph = (gx, gy, r, plus, col) => {
+      c.strokeStyle = col; c.lineWidth = Math.max(2, r * 0.2); c.lineCap = 'round';
+      c.beginPath(); c.moveTo(gx - r * 0.42, gy); c.lineTo(gx + r * 0.42, gy);
+      if (plus) { c.moveTo(gx, gy - r * 0.42); c.lineTo(gx, gy + r * 0.42); }
+      c.stroke();
+    };
+    if (halo > 0.02) {
+      c.save(); c.globalAlpha *= halo;
+      W5.glow(c, 2, 0, detail ? 52 : (o.r || 12) * 2.6, '#4dd2ff', 0.42);
+      c.restore();
+    }
+    if (detail) {
+      if (halo > 0.02) {
+        c.save(); c.globalAlpha *= halo;
+        c.setLineDash([5, 4]); c.lineDashOffset = -t * 12;
+        c.strokeStyle = 'rgba(77,210,255,0.85)'; c.lineWidth = 2;
+        c.beginPath(); c.arc(1, 0, 40, 0, TAU); c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = 'rgba(11,26,21,0.9)'; c.beginPath(); c.arc(-30, -30, 10, 0, TAU); c.fill();
+        glyph(-30, -30, 13, false, '#4dd2ff');
+        c.restore();
+      }
+      for (let q = 1; q <= n; q++) O4.bond(c, pts[q - 1].x, pts[q - 1].y, pts[q].x, pts[q].y, { lw: 3.5, col: tailCol });
+      O4.bond(c, 0, 0, 14, 30, { order: 2, lw: 3, gap: 5 });
+      O4.atom(c, 14, 30, 'O', 11, { label: false });
+      const o2 = clamp01(o.o2 || 0);
+      if (o2 > 0.02) {
+        O4.bond(c, 0, 0, -10, -30, { lw: 3.5, a: o2 });
+        O4.atom(c, -10, -30, 'O', 11, { label: false, a: o2 });
+      }
+      for (let q = 0; q <= n; q++) O4.atom(c, pts[q].x, pts[q].y, 'C', q === 0 ? 12 : 8, { label: false });
+    } else {
+      const r = o.r || 12;
+      const path = () => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x + r * 0.6, p.y)); };
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      c.strokeStyle = 'rgba(11,26,21,0.88)'; c.lineWidth = 8; path(); c.stroke();
+      c.strokeStyle = tailCol; c.lineWidth = 4.5; path(); c.stroke();
+      W5.ball(c, 0, 0, r, '#4dd2ff');
+      c.lineWidth = 1.8; c.strokeStyle = '#13506a'; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke();
+      glyph(0, 0, r, false, '#0b3550');
+    }
+    if (na > 0.02) {
+      c.save(); c.globalAlpha *= na;
+      const nr = detail ? 14 : (o.r || 12) * 0.72;
+      W5.ball(c, nx * (detail ? 1 : (o.r || 12) / 30), ny * (detail ? 1 : (o.r || 12) / 30), nr, '#ffb347');
+      const gx = nx * (detail ? 1 : (o.r || 12) / 30), gy = ny * (detail ? 1 : (o.r || 12) / 30);
+      c.lineWidth = 1.6; c.strokeStyle = '#7a4a10'; c.beginPath(); c.arc(gx, gy, nr, 0, TAU); c.stroke();
+      glyph(gx, gy, nr, true, '#3a2208');
+      c.restore();
+    }
+    c.restore();
+    return pts;
+  };
+
+})(window);
