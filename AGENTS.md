@@ -37,6 +37,11 @@
 ### 2.1 版面與色票
 - 主框架 `.wrap { max-width:1080px; margin:0 auto }`，不得改寬、不得全螢幕滿版。
 - **電視模式（2026-12-03）**：每個課程頁左上角有一顆螢幕圖示鍵（`assets/tv_mode_1203_v1.js`，接在 `site_fabs` 後面一行）。點一下＝全螢幕＋對 `<html>` 加 CSS `zoom`（倍率 `min(視窗寬/1180, 視窗高/660)`，限 1～2.2），再點回 iPad 原樣；預設不放大，所以 `.wrap` 仍是 1080px。放大時 `getBoundingClientRect`、`pageYOffset` 是**螢幕像素**，寫回 CSS px 的程式（縮畫布 `maxWidth`／`maxHeight`、固定鈕定位）**要除以 `window.__tvZoom`**（沒開時＝1）；螢光筆層 `#vx-hl-layer`、光筆層 `#pt-layer`／`#pt-menu` 已由 tv_mode 的 CSS 反向縮放，不用另外處理。新做的播放器若有 fitView 之類寫回 px 的程式，照 `mechanics_4_voice_v1.js` 的 `fitView` 寫法。
+- **兩種螢幕比例都要顧：iPad Pro（約 3:2，1366×1024／1180×820）與教室電視（16:9，1920×1080，開「電視模式」）**（老師 2026-12-03）。設計頁面與動畫時：
+  1. 位置與尺寸一律用 CSS（`%`、`flex`、`grid`、`aspect-ratio`）或「畫布自己的座標」，**不要用 `getBoundingClientRect`／`clientWidth` 量到的數字直接寫回 `style` 的 px**。若一定要量（縮畫布、彈出視窗、標籤定位、3D 的 `renderer.setSize`），量到的值要**除以 `window.__tvZoom`**（沒開電視模式時＝1），3D 畫布解析度再乘回倍率（範本：`ht3d_core_1122_v1.js` 的 `resize()`）。
+  2. 不要假設視窗寬高比：不寫死 `100vh`／`100vw` 算出來的版面；畫布放得下就 100% 露出，放不下就縮小畫布（見第 5 節第 6 點）；彈出視窗、放大窗、標籤要限制在父容器內（`min`／`max`、夾在容器邊界裡），不可超出畫布。
+  3. 交件前兩種比例都要看：iPad 1180×820（或 1366×1024）一次；電視 1920×1080 先點左上角電視鍵再看一次。有彈出視窗、放大窗、光筆、螢光筆、字幕框的畫面特別要看。
+  4. 「不要跑版太嚴重」是底線：兩種比例下都不能有內容被切掉、重疊、超出畫面；細微的留白差異可以接受。
 - 黑板色：頁底 `--bg-base:#11261f`、面板 `--bg-panel:#17332a`；粉筆色 白 `#f6f3ea`、淡灰 `#a3b8b0`、黃 `#ffe066`、青 `#4dd2ff`、珊瑚 `#ff8040`、綠 `#33cc99`。**禁止純黑 `#000`。**
 - 字型：`Noto Sans TC`（內文）、`JetBrains Mono`（公式、數字、標籤）。viewport 一律 `width=device-width, initial-scale=1, viewport-fit=cover`，**不加** maximum-scale／user-scalable（老師要雙指放大）。
 - 新頁 `body` 不放點點背景（iOS 會拉出整頁直線）；沿用 work_5 的 `@media (hover:none) and (pointer:coarse)` 防護區塊。

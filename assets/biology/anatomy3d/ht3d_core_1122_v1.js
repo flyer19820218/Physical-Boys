@@ -703,14 +703,20 @@ export async function createViewer(o) {
     updateChips(W, H); if (current) updateInset(current.window, W, H);
     V.stats.drawCalls = renderer.info.render.calls; V.stats.triangles = renderer.info.render.triangles;
   }
+  let lastZ = 1;
   function resize() {
-    const r = host.getBoundingClientRect(), w = Math.max(50, Math.round(r.width)), h = Math.max(30, Math.round(r.height));
-    if (w === W && h === H) return false; W = w; H = h;
+    // 電視模式（頁面 CSS zoom）下 getBoundingClientRect 是螢幕像素：除以 window.__tvZoom 換回 CSS 像素，
+    // 小視窗、標籤、畫布大小才不會被多放大一次；畫布解析度再乘回倍率，放大後才不糊。
+    const Z = window.__tvZoom || 1;
+    const r = host.getBoundingClientRect(), w = Math.max(50, Math.round(r.width / Z)), h = Math.max(30, Math.round(r.height / Z));
+    if (w === W && h === H && Z === lastZ) return false; W = w; H = h;
+    if (Z !== lastZ) { lastZ = Z; renderer.setPixelRatio(Math.min(Math.min(window.devicePixelRatio || 1, lite ? 1.25 : 2) * Z, lite ? 2 : 3)); }
     renderer.setSize(w, h, false); css2d.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
     insetCanvas.style.width = '100%'; insetCanvas.style.height = '100%'; chipSig = ''; return true;
   }
   resize(); labelText();
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (resize()) V.requestRender(); }) : null; if (ro) ro.observe(host);
+  window.addEventListener('resize', () => { if (!V.disposed && resize()) V.requestRender(); });   // 電視模式切換會送 resize
 
   /* --- 播放器（唯一一條 rAF） --- */
   const P = { step: 0, tau: 0, playing: false, queue: [], after: 'stop', gap: 0, raf: 0, last: 0, dirty: true, onStep: null, onEnd: null, fpsWin: [] };
