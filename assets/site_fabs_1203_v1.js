@@ -177,11 +177,12 @@
     var gap = mobile ? 8 : 10;
     var right = mobile ? 4 : 10;
     var sels = ['a.home-fab', 'a.back-fab', '#pt-fab'];
+    var Z = window.__tvZoom || 1;   // 電視模式放大時，getBoundingClientRect 是螢幕像素，要除以倍率換回 CSS 像素
     for (var i = 0; i < sels.length; i++) {
       var el = document.querySelector(sels[i]);
       if (!el) continue;
       var r = el.getBoundingClientRect();
-      if (r.width && r.top < 90) right = Math.max(right, r.right);
+      if (r.width && r.top / Z < 90) right = Math.max(right, r.right / Z);
     }
     var w = mobile ? 44 : 48;
     var x1 = right + gap;

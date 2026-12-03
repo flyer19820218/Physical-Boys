@@ -286,7 +286,7 @@
     }
     var bottom = bubTop - PIN_ROOM - 8;
     var maxH = (bottom - 56) / show, w = cv.getBoundingClientRect().width;
-    if (w * 800 / 960 > maxH) { cv.style.width = Math.max(320, Math.floor(maxH * 960 / 800)) + 'px'; cv.style.margin = '0 auto'; }
+    if (w * 800 / 960 > maxH) { cv.style.width = Math.max(320, Math.floor(maxH * 960 / 800 / (window.__tvZoom || 1))) + 'px'; cv.style.margin = '0 auto'; }
   }
   function unfitWire() {     // 停止／結束／離開第三分頁：還原畫布大小、拿掉黃框
     ['syncCanvas', 'zodiacCanvas'].forEach(function (i) { var c = $(i); if (c) { c.style.width = ''; c.style.margin = ''; } });

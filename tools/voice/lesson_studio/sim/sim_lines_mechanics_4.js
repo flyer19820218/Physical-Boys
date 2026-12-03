@@ -87,6 +87,7 @@ function okState(w, g) {
   await page.waitForTimeout(800);
   await page.click('#introScreen', { force: true }).catch(() => {});   // 先點封面（本頁沒有 introScreen 之外的遮罩）
   await page.waitForTimeout(1500);
+  if (process.env.TV) { await page.click('#tv-btn'); await page.waitForTimeout(1500); }   // TV=1：先開「電視模式」（放大）再播
   await page.click('.vx-open');                                           // 打開面板就自動開始播
   await page.waitForTimeout(300);
   await page.click('button.vx-ic[title="開始／繼續"]', { timeout: 1000 }).catch(() => {});

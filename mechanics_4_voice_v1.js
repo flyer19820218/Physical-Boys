@@ -396,7 +396,7 @@
     e.style.maxWidth = ''; e.style.marginLeft = ''; e.style.marginRight = '';   // 先量自然大小（同一個執行回合內還原再縮，不會閃）
     var avail = visBottom() - BOT_PAD - (v.pad || TOP_PAD), r = e.getBoundingClientRect();
     if (avail < 200 || r.height <= avail) return;
-    e.style.maxWidth = Math.floor(r.width * avail / r.height) + 'px'; e.style.marginLeft = 'auto'; e.style.marginRight = 'auto';
+    e.style.maxWidth = Math.floor(r.width * avail / r.height / (window.__tvZoom || 1)) + 'px'; e.style.marginLeft = 'auto'; e.style.marginRight = 'auto';
     if (fitted.indexOf(e) < 0) fitted.push(e);
   }
   function bringIntoView(v) {

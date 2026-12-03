@@ -251,7 +251,7 @@
     if (!cv) return;
     var top = b ? b.getBoundingClientRect().top : window.innerHeight;
     cv.style.width = 'auto'; cv.style.maxWidth = '100%'; cv.style.display = 'block'; cv.style.margin = '0 auto';
-    cv.style.maxHeight = Math.max(280, top - 56 - 24) + 'px';
+    cv.style.maxHeight = Math.max(280, top - 56 - 24) / (window.__tvZoom || 1) + 'px';   // 電視模式放大時 top 是螢幕像素，要除以倍率
   }
   function unfitWire() {
     var cv = $('cvs-wire');
