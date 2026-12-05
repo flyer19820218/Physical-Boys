@@ -149,7 +149,17 @@
     tab4: ['gl', 'mb', 'pr'],
     tab5: ['th']
   };
+  /* 同一主分頁有兩座以上實驗台時，只顯示目前子分頁那一座（其餘隱藏，RAF 也跟著停）。tab1/2/5 各只有一座，整個分頁都顯示。 */
+  const LAB_SUB = { mt: ['tab3', 'nature'], sf: ['tab3', 'surface'], gl: ['tab4', 'temp'], mb: ['tab4', 'dist'], pr: ['tab4', 'conc'] };
+  function applyLabVis() {
+    Object.keys(LAB_SUB).forEach(k => {
+      const d = document.getElementById('lab-' + k); if (!d) return;
+      const want = CUR_SUB[LAB_SUB[k][0]] === LAB_SUB[k][1];
+      const v = want ? '' : 'none'; if (d.style.display !== v) d.style.display = v;
+    });
+  }
   function syncLabs() {
+    applyLabVis();
     const L = window.W5Lab || {};
     Object.keys(LAB_OF).forEach(t => {
       LAB_OF[t].forEach(k => {
@@ -163,6 +173,8 @@
       });
     });
   }
+  const prevSetSub = window.setSub;
+  if (typeof prevSetSub === 'function') window.setSub = function () { const r = prevSetSub.apply(this, arguments); try { applyLabVis(); } catch (_) {} return r; };
   const prevStart = window.startCurrent;
   window.startCurrent = function () { prevStart(); syncLabs(); };
   document.addEventListener('langchange', () => {
@@ -170,6 +182,7 @@
     const L = window.W5Lab || {};
     Object.keys(L).forEach(k => { try { L[k].relang && L[k].relang(); } catch (_) {} });
   });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(applyLabVis, 0)); else applyLabVis();
   window.addEventListener('load', () => setTimeout(syncLabs, 250));
   if (window.W5) W5.mode = 'step';
 })();
