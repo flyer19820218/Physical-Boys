@@ -17,7 +17,7 @@
   const TS = [30, 40, 50, 60], TT = { 30: 15, 40: 8, 50: 4, 60: 2.2 };
   const SETTLE = 5, NS = 760;
 
-  function init() { return { T: 30, st: 'idle', t: 0, post: 0, rec: {}, tt: 0 }; }
+  function init() { return { T: 30, st: 'idle', t: 0, uu: 0, post: 0, rec: {}, tt: 0 }; }
   const clear = S => { S.st = 'idle'; S.t = 0; S.post = 0; };
 
   C3Lab.make({
@@ -32,7 +32,7 @@
       return [
         { kind: 'buttons', items: TS.map(v => ({ id: 't' + v, cls: S.rec[v] ? 'green' : 'teal', zh: v + '°C', en: v + '°C', active: () => S.T === v, disabled: () => S.st === 'run', on: () => { S.T = v; clear(S); } })) },
         { kind: 'buttons', items: [
-          { id: 'go', cls: 'coral', zh: `▶ ${S.T}°C：倒入鹽酸，開始計時`, en: `▶ ${S.T}°C: add the acid, start timing`, disabled: () => S.st === 'run', on: () => { S.st = 'run'; S.t = -0.8; S.post = 0; } },
+          { id: 'go', cls: 'coral', zh: `▶ ${S.T}°C：倒入鹽酸，開始計時`, en: `▶ ${S.T}°C: add the acid, start timing`, disabled: () => S.st === 'run', on: () => { S.st = 'run'; S.t = -2.6; S.uu = 0; S.post = 0; } },
           { id: 'cl', cls: 'teal', zh: '🗑 清除紀錄', en: '🗑 Clear the table', disabled: () => S.st === 'run', on: () => { S.rec = {}; clear(S); } }
         ] }
       ];
@@ -40,6 +40,7 @@
     step(S, dt) {
       S.tt += dt;
       const need = TT[S.T];
+      if (S.st !== 'idle') S.uu += dt;
       if (S.st === 'run') { S.t += dt; if (S.t >= need) { S.t = need; S.st = 'done'; S.post = 0; S.rec[S.T] = need; } }
       else if (S.st === 'done' && S.post < SETTLE) S.post = Math.min(SETTLE, S.post + dt);
       return true;
@@ -54,49 +55,37 @@
     snapshot(S) { return { T: S.T, st: S.st, t: +S.t.toFixed(2), rec: Object.keys(S.rec).join(',') }; },
     draw(c, S) {
       const need = TT[S.T], settle = S.st === 'done' ? S.post / SETTLE : 0, p = S.st === 'idle' ? 0 : clamp01(S.t / need), now = S.tt;
-      C3.backdrop(c, {});
-      /* ── 左：側面 ── */
-      const fx = 150, fb = 480, ft = fb - 200;
-      c.fillStyle = '#f2f1ea'; c.beginPath(); c.moveTo(fx - 130, fb + 6); c.lineTo(fx + 130, fb + 6); c.lineTo(fx + 110, fb - 10); c.lineTo(fx - 110, fb - 10); c.closePath(); c.fill();
-      c.strokeStyle = '#2a2f2e'; c.lineWidth = 4; c.beginPath(); c.moveTo(fx - 40, fb - 2); c.lineTo(fx + 40, fb - 2); c.stroke();
-      const flask = () => { c.beginPath(); c.moveTo(fx - 18, ft); c.lineTo(fx - 18, ft + 60); c.lineTo(fx - 90, fb - 10); c.lineTo(fx + 90, fb - 10); c.lineTo(fx + 18, ft + 60); c.lineTo(fx + 18, ft); };
-      c.fillStyle = 'rgba(190,230,245,0.08)'; flask(); c.fill();
-      c.save(); flask(); c.clip();
-      const lv = fb - 90, lb = fb - 10, hw = y => 18 + 72 * clamp01((y - (ft + 60)) / (lb - (ft + 60)));
-      c.fillStyle = 'rgba(190,228,250,0.22)'; c.fillRect(fx - 100, lv, 200, fb - lv);
-      const haze = S.st === 'idle' ? 0 : S.st === 'run' ? 0.3 * p : 0.3 - 0.24 * settle;
-      if (haze > 0) { c.fillStyle = `rgba(246,238,196,${haze.toFixed(3)})`; c.fillRect(fx - 100, lv, 200, fb - lv); }
-      const sed = S.st === 'idle' ? 0 : S.st === 'run' ? 2 + 10 * p : 12 + 12 * settle, sedTop = lb - sed;
-      if (S.st !== 'idle' && S.t > 0) {
-        const want = Math.round(NS * Math.pow(p, 0.9)); c.fillStyle = '#f2d64b'; c.globalAlpha = 0.75;
-        for (let i = 0; i < want; i++) {
-          const born = need * Math.pow(i / NS, 1 / 0.9), age = Math.max(0, S.t - born) + (S.st === 'done' ? 10 * S.post : 0);
-          const vy = 3 + hash(i * 3 + 1) * 6, y0 = lerp(lv + 4, sedTop - 2, hash(i * 3 + 2)), y = y0 + vy * age;
-          if (y >= sedTop - 1) continue;
-          const w = hw(y) - 5, x = fx + (hash(i * 3 + 3) * 2 - 1) * w + Math.sin(now * 2 + i) * 0.15 * 8;
-          c.beginPath(); c.arc(x, y, 1.1 + hash(i * 3 + 4) * 1.3, 0, TAU); c.fill();
-        }
-        c.globalAlpha = 1;
+      const X = window.C1Cross;
+      if (!X) return;
+      const ease = W5.ease, seg = W5.seg;
+      C3.backdrop(c, { bench: X.BENCH });
+      /* ── 左：側面（器材與倒液畫法＝上方動畫第 2 步；量筒順時針傾倒、尖嘴貼玻璃棒、液面水平、液體沿玻璃棒流下）── */
+      const uu = S.st === 'idle' ? 0 : S.uu;
+      const app = seg(uu, 1.0, 2.2), pour = seg(uu, 2.3, 4.9), back = seg(uu, 5.0, 6.0);
+      const rodA = S.st === 'idle' ? 0 : ease(seg(uu, 0.2, 0.9)) * (1 - ease(seg(uu, 5.4, 6.2)));
+      const rodIn = ease(seg(uu, 0.2, 0.9)), rodOut = ease(seg(uu, 5.4, 6.2));
+      const tp = S.st === 'idle' ? 0 : S.st === 'run' ? Math.max(0, S.t) * X.NEED / need : X.NEED + settle * 8.6;
+      const lv = lerp(X.LV0, X.LV1, ease(pour)), flowing = S.st !== 'idle' && pour > 0.01 && pour < 0.985 && back <= 0;
+      const ex = lerp(X.RT.x, X.RB.x, clamp01((lv - X.RT.y) / (X.RB.y - X.RT.y)));
+      X.paperSide(c, 1, 0, 1, 1);
+      X.flask(c, { a: 1, lv, tp, t: now, rip: { x: ex, k: (flowing ? 1 : 0) + (S.st !== 'idle' && pour >= 0.985 ? 1 - seg(uu, 4.9, 6.4) : 0) } });
+      X.tempTag(c, 1, S.T, 0);
+      const rdx = X.RB.x - X.RT.x, rdy = X.RB.y - X.RT.y, rln = Math.hypot(rdx, rdy), dl = -(1 - rodIn) * 90 - rodOut * 120;
+      X.glassRod(c, X.RT.x + rdx / rln * dl, X.RT.y + rdy / rln * dl, X.RB.x + rdx / rln * dl, X.RB.y + rdy / rln * dl, rodA);
+      if (flowing) {
+        const nx = -0.973 * 2.6, ny = 0.233 * 2.6;
+        c.save(); c.strokeStyle = 'rgba(205,234,255,0.85)'; c.lineWidth = 4.2; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(X.PLIP.x + nx, X.PLIP.y + ny + 1); c.lineTo(ex + nx, lv + ny); c.stroke();
+        c.fillStyle = 'rgba(245,252,255,0.95)';
+        for (let i = 0; i < 5; i++) { const q = (now * 1.6 + i / 5) % 1; c.beginPath(); c.arc(lerp(X.PLIP.x + nx, ex + nx, q), lerp(X.PLIP.y + ny + 1, lv + ny, q), 2, 0, TAU); c.fill(); }
+        c.restore();
       }
-      if (sed > 0) {
-        c.fillStyle = '#e9c93a'; c.beginPath(); c.moveTo(fx - 100, lb);
-        for (let k = 0; k <= 40; k++) { const x = fx - 90 + k * 4.5; c.lineTo(x, sedTop + Math.sin(k * 1.7) * 1.2 + (Math.abs(x - fx) / 90) * sed * 0.25); }
-        c.lineTo(fx + 100, lb); c.closePath(); c.fill();
-      }
-      c.fillStyle = 'rgba(230,245,255,0.5)'; c.fillRect(fx - 100, lv, 200, 2);
-      c.restore();
-      c.strokeStyle = 'rgba(220,240,255,0.85)'; c.lineWidth = 2.5; flask(); c.stroke();
-      /* 溫度計 */
-      c.fillStyle = 'rgba(230,245,255,0.15)'; W5.rr(c, fx + 4, ft - 70, 10, 200, 5); c.fill();
-      c.fillStyle = '#ff5a4d'; c.fillRect(fx + 7, ft + 120 - (S.T - 20) * 3.4, 4, (S.T - 20) * 3.4); c.beginPath(); c.arc(fx + 9, ft + 124, 7, 0, TAU); c.fill();
-      C3.P(c, 1, S.T + '°C', fx + 36, ft - 36, '#ff9a8a', 22, 'left', false, 90);
-      if (S.st === 'run' && S.t < 0) {
-        const q = 1 + S.t / 0.8; c.save(); c.translate(fx + 70, ft - 70); c.rotate(-0.9 * q); c.fillStyle = 'rgba(200,230,255,0.25)'; c.fillRect(-10, -80, 20, 90); c.strokeStyle = 'rgba(220,240,255,0.8)'; c.lineWidth = 2; c.strokeRect(-10, -80, 20, 90); c.restore();
-        if (q > 0.5) { c.strokeStyle = 'rgba(200,230,255,0.7)'; c.lineWidth = 4; c.beginPath(); c.moveTo(fx + 20, ft - 50); c.lineTo(fx + 2, lv); c.stroke(); }
-      }
-      C3.T(c, 1, T('側面', 'Side view'), fx, 62, COL.dim, 22, 'center');
+      const pose = X.pourPose(app, pour, back);
+      X.cylinder(c, pose.ox, pose.oy, pose.ang, back > 0 ? 0 : lerp(5, 0, pour), 1);
+      if (S.st === 'idle' || app < 0.2) { C3.T(c, 1, T('3 M 鹽酸', '3 M HCl'), X.CYL_HOME.x + 4, 250, COL.white, 22, 'center', false, 100); C3.T(c, 1, '5 mL', X.CYL_HOME.x + 4, 280, COL.yellow, 22, 'center', true, 100); }
+      C3.T(c, 1, T('側面', 'Side view'), X.FX, 62, COL.dim, 22, 'center');
       /* ── 中：從上往下看 ── */
-      const cx = 430, cy = 240, R = 130;
+      const cx = 482, cy = 240, R = 118;
       c.fillStyle = '#f5f4ee'; c.fillRect(cx - R - 10, cy - R - 10, 2 * R + 20, 2 * R + 20);
       c.strokeStyle = '#1b1f20'; c.lineWidth = 18; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx - 70, cy); c.lineTo(cx + 70, cy); c.moveTo(cx, cy - 70); c.lineTo(cx, cy + 70); c.stroke(); c.lineCap = 'butt';
       if (p > 0) {
@@ -111,7 +100,7 @@
         c.globalAlpha = 1;
       }
       c.strokeStyle = 'rgba(160,170,170,0.7)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke(); c.beginPath(); c.arc(cx, cy, 40, 0, TAU); c.stroke();
-      C3.T(c, 1, T('從瓶口往下看', 'Looking down into the flask'), cx, 62, COL.dim, 22, 'center', false, 300);
+      C3.T(c, 1, T('從瓶口往下看', 'Top view'), cx, 62, COL.dim, 22, 'center', false, 300);
       const shown = S.st === 'idle' ? 0 : Math.max(0, S.t);
       C3.T(c, 1, shown.toFixed(1) + ' s', cx, cy + R + 52, S.st === 'done' ? '#ffb070' : '#4ade80', 34, 'center', true, 200);
       if (S.st === 'done') C3.T(c, 1, T('十字完全被遮住！', 'Cross completely hidden!'), cx, cy + R + 94, '#ffb070', 22, 'center', false, 300);

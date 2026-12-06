@@ -629,6 +629,9 @@
     C3.caption(c, C3.fin(s, 4, 6.6), L('十字剛好完全看不見就停錶：t 越短，反應越快（速率 ∝ 1/t）', 'Stop the moment the cross vanishes: shorter t = faster reaction (rate ∝ 1/t)'), COL.yellow, 504);
   }
 
+  /* 動手做（chem1_lab_th）直接借用這組器材與倒液畫法（AGENTS 3.2 化學倒液規範），確保動畫與實驗台一致 */
+  window.C1Cross = { paperSide, flask, glassRod, cylinder, pourPose, tempTag, BENCH, FX, FB, LV0, LV1, RT, RB, PLIP, CYL_HOME, NEED };
+
   W5.register('cross', {
     canvas: 'cvs-cross',
     steps: [10, 10, 10, 10],
