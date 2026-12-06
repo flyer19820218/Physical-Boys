@@ -76,7 +76,8 @@
 
   try {
     var x = new XMLHttpRequest();
-    x.open('GET', 'https://' + GC_CODE + '.goatcounter.com/counter/TOTAL.json');
+    // 網址加「每小時換一次」的參數：GoatCounter 前面的快取會把舊的錯誤（例如後台開關還沒開時的 403）記住，加參數才能避開，同一小時內仍共用快取
+    x.open('GET', 'https://' + GC_CODE + '.goatcounter.com/counter/TOTAL.json?t=' + Math.floor(Date.now() / 3600000));
     x.onload = function () {
       try {
         if (x.status !== 200) return;               // 後台還沒開「Allow adding visitor counts」＝404，就什麼都不顯示
