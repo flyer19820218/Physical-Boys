@@ -1,6 +1,7 @@
 /* Multiple-choice practice for chem_reaction_balance_3.html (2026-12-03, V6 整課重製):
  * 題目、選項、答案、提示與原題庫（quiz_chem_reaction_balance_3_1028_v1.js，24 題）100% 相同，
  * 僅掛載至新版頁面的各對應子頁（#sv-*）。
+ * 2026-12-06 加 #sv-song 3 題（延伸閱讀子頁，歌詞與膽銅法概念）。
  * Rendered by ../biology/lesson_quiz_static_1026_v1.js. */
 (()=>{'use strict';
 const LQ=window.LessonQuiz;if(!LQ||!LQ.addStatic)return;const {P,Q}=LQ;
@@ -111,5 +112,18 @@ LQ.addStatic('chem_reaction_balance_3',{
    [P(`O₂ 氣體由肺部呼出`,`O₂ gas exhaled by the lungs`),P(`CO₂ 氣體由肺部呼出`,`CO₂ gas exhaled by the lungs`),P(`CaCO₃ 固體由腎臟排出`,`CaCO₃ solid sent out by kidneys`),P(`N₂ 氣體由肺部呼出`,`N₂ gas exhaled by the lungs`)],1,
    P(`緩衝系統把多餘的 H⁺ 轉成 CO₂，經由呼吸排出。`,`The buffer turns extra H⁺ into CO₂, which leaves through breathing.`),
    P(`平衡向左，產生左邊的氣體。`,`The shift left makes the gas on the left.`))],
+ '#sv-song':[
+  Q(P(`歌詞「加點浪漫當作專屬的催化劑，降低了門檻」，對應哪個概念？`,`The lyric about romance as a catalyst lowering the barrier matches which idea?`),
+   [P(`升高溫度，使粒子動能變大`,`Raising temperature to add kinetic energy`),P(`增加濃度，使碰撞次數變多`,`Raising concentration for more collisions`),P(`降低活化能，使反應速率變快`,`Lowering activation energy to speed up`),P(`改變平衡，使生成物比例變多`,`Shifting equilibrium to favor products`)],2,
+   P(`催化劑提供活化能較低的路徑，讓更多碰撞能成功反應；它不改變平衡位置。`,`A catalyst offers a lower-energy path so more collisions succeed; it does not shift equilibrium.`),
+   P(`「門檻」指的是活化能。`,`The “barrier” is the activation energy.`)),
+  Q(P(`鐵片放入硫酸銅溶液（膽水），鐵片表面出現紅色物質，原因是什麼？`,`An iron strip in copper sulfate solution gets a red coating. Why?`),
+   [P(`鐵比銅活潑，把銅置換出來`,`Iron is more reactive and displaces copper`),P(`銅比鐵活潑，把鐵置換出來`,`Copper is more reactive and displaces iron`),P(`兩者不反應，只是溶液沾色`,`No reaction; the solution only stains it`),P(`鐵溶解後直接轉變成銅原子`,`Dissolved iron turns itself into copper`)],0,
+   P(`Fe ＋ CuSO₄ → FeSO₄ ＋ Cu。活性較大的鐵把銅置換出來，銅附著在鐵片上。`,`Fe + CuSO₄ → FeSO₄ + Cu. The more reactive iron displaces copper, which sticks to the strip.`),
+   P(`紅色物質是銅。`,`The red material is copper.`)),
+  Q(P(`歌詞「表面安靜，心裡卻為你沸騰」，最符合動態平衡的哪一點？`,`“Calm outside, boiling inside” fits which point of dynamic equilibrium?`),
+   [P(`達到平衡時，反應已經完全停止`,`At equilibrium the reaction has fully stopped`),P(`達到平衡時，各物質濃度一定相等`,`At equilibrium all concentrations are equal`),P(`達到平衡時，反應物全部變成生成物`,`At equilibrium all reactants become products`),P(`達到平衡時，正逆反應速率相等`,`At equilibrium both rates stay equal`)],3,
+   P(`巨觀上濃度不變，微觀上正反應與逆反應仍同時進行，且速率相等。`,`Concentrations look constant, yet forward and reverse reactions keep running at equal rates.`),
+   P(`「安靜」是看得到的變化，「沸騰」是看不到的。`,`“Calm” is what we see; “boiling” is what we cannot see.`))],
 });
 })();
