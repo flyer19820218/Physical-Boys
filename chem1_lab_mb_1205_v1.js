@@ -16,24 +16,29 @@
   const kT = Tc => RG * (Tc + 273.15);
   const fE = (E, Tc) => { const k = kT(Tc); return 2 / Math.sqrt(Math.PI) * Math.pow(k, -1.5) * Math.sqrt(E) * Math.exp(-E / k); };
   const frac = Tc => { const x = EA / kT(Tc); return erfc(Math.sqrt(x)) + 2 * Math.sqrt(x / Math.PI) * Math.exp(-x); };
-  const X0 = 90, X1 = 610, Y0 = 440, Y1 = 120, PEAK = fE(kT(0) / 2, 0) * 1.08;
+  const X0 = 90, X1 = 610, Y0 = 408, Y1 = 120, PEAK = fE(kT(0) / 2, 0) * 1.08;
   const dx = E => lerp(X0, X1, E / EMAX), dy = f => lerp(Y0, Y1, f / PEAK), ex = dx(EA);
 
-  function init() { return { T: 25, shown: 25, tt: 0 }; }
+  /* 滑桿直接畫在圖正下方（畫布內），學生拖曳即可；0～200°C，每 5°C 一格 */
+  const SL = { x0: 170, x1: 580, y: 488, r: 16, tmax: 200 };
+  const slX = Tc => lerp(SL.x0, SL.x1, Tc / SL.tmax);
+  const slT = x => Math.max(0, Math.min(SL.tmax, Math.round((x - SL.x0) / (SL.x1 - SL.x0) * SL.tmax / 5) * 5));
+  function init() { return { T: 25, shown: 25, tt: 0, drag: false }; }
 
   C3Lab.make({
     key: 'mb', tab: 'tab4',
     titleZh: '動手做：動能分布曲線', titleEn: 'Hands-on: Kinetic-Energy Distribution',
-    subZh: '拉動溫度，看曲線怎麼變，以及活化能右邊的橘色面積（能反應的分子）怎麼長大。',
-    subEn: 'Slide the temperature. Watch the curve change and the orange area beyond Ea (molecules that can react) grow.',
-    tipZh: '藍色虛線是 0°C 的曲線，粉紅實線是目前溫度。活化能 Ea ＝ 3.0 kcal/mol（課本簡報的例子）。',
-    tipEn: 'The blue dashed curve is 0°C, the pink solid one is the current temperature. Ea = 3.0 kcal/mol (the textbook slides\' example).',
+    subZh: '拖曳圖下方的溫度滑桿，看曲線怎麼變，以及活化能右邊的橘色面積（能反應的分子）怎麼長大。',
+    subEn: 'Drag the temperature slider under the graph. Watch the curve change and the orange area beyond Ea (molecules that can react) grow.',
+    tipZh: '拖曳圖下方的滑桿改溫度。藍色虛線是 0°C 的曲線，粉紅實線是目前溫度。活化能 Ea ＝ 3.0 kcal/mol（課本簡報的例子）。',
+    tipEn: 'Drag the slider under the graph. The blue dashed curve is 0°C, the pink solid one is the current temperature. Ea = 3.0 kcal/mol (the textbook slides\' example).',
     init,
-    controls(S) {
-      return [
-        { kind: 'slider', id: 'mbT', zh: '溫度', en: 'Temperature', min: 0, max: 200, step: 5, get: () => S.T, set: v => { S.T = v; }, fmt: v => v + '°C' },
-        { kind: 'buttons', items: [0, 100, 200].map(v => ({ id: 'p' + v, cls: 'teal', zh: v + '°C', en: v + '°C', active: () => S.T === v, on: () => { S.T = v; } })) }
-      ];
+    touchNone: true,
+    controls() { return []; },
+    pointer(S, type, x, y) {
+      if (type === 'down') { if (Math.abs(y - SL.y) <= 30 && x >= SL.x0 - 30 && x <= SL.x1 + 30) { S.drag = true; S.T = slT(x); } return; }
+      if (type === 'move') { if (S.drag) S.T = slT(x); return; }
+      S.drag = false;
     },
     step(S, dt) {
       S.tt += dt;
@@ -63,6 +68,16 @@
       C3.T(c, 1, T('動能 →', 'Kinetic energy →'), (X0 + X1) / 2, Y0 + 40, COL.dim, 22, 'center', false, 300);
       C3.T(c, 1, T('┄ 虛線：0°C', '┄ dashed: 0°C'), X1 - 10, 76, '#8fe9ff', 22, 'right', false, 260);
       C3.T(c, 1, T(`── 實線：${Math.round(Tc)}°C`, `── solid: ${Math.round(Tc)}°C`), X1 - 10, 106, '#ff9ed2', 22, 'right', false, 260);
+      /* 畫布內的溫度滑桿 */
+      c.save();
+      c.strokeStyle = 'rgba(246,243,234,0.28)'; c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(SL.x0, SL.y); c.lineTo(SL.x1, SL.y); c.stroke();
+      c.strokeStyle = '#ff9ed2'; c.lineWidth = 10; c.beginPath(); c.moveTo(SL.x0, SL.y); c.lineTo(slX(Tc), SL.y); c.stroke();
+      c.fillStyle = 'rgba(246,243,234,0.6)'; for (const v of [0, 100, 200]) c.fillRect(slX(v) - 1, SL.y + 14, 2, 8);
+      c.restore();
+      C3.T(c, 1, T('溫度', 'Temp.'), SL.x0 - 52, SL.y + 8, COL.dim, 22, 'center', false, 90);
+      for (const v of [0, 100, 200]) C3.T(c, 1, v + '°C', slX(v), SL.y + 40, COL.dim, 22, 'center', true, 90);
+      W5.glow(c, slX(S.T), SL.y, 26, '#4dd2ff', S.drag ? 0.7 : 0.35);
+      c.fillStyle = '#4dd2ff'; c.strokeStyle = '#0b1a15'; c.lineWidth = 4; c.beginPath(); c.arc(slX(S.T), SL.y, SL.r, 0, Math.PI * 2); c.fill(); c.stroke();
       const px = 650, pw = 290, f = frac(Tc), f0 = frac(0);
       C3.panel(c, px, 60, pw, 440, { bg: 'rgba(13,32,26,0.9)' });
       C3.T(c, 1, Math.round(Tc) + '°C', px + pw / 2, 112, '#ff9ed2', 44, 'center', true, pw - 20);
