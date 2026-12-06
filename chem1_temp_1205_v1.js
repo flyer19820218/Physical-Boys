@@ -2,7 +2,7 @@
    chem1_temp_1205_v1.js ｜ 溫度：每升 10°C，速率約加倍（cvs-temp，960×540）
    依賴：work_5_kit_1103_v1.js（W5）、chem3_common_1203_v1.js（C3）。本檔不改共用庫，器材畫法寫在檔內。
    畫風與同課 chem1_measure／speed／effective／lowhigh／nature／surface 一致：深色黑板底、說明卡、讀數牌、蓋章結論。
-   螢光棒、水色、曲線色與本課動手做「螢光棒與溫度」（chem1_lab_gl）一致：
+   螢光棒、水色、曲線色一致：
      冰水 #9fd8ff／室溫 #b8e6ff／熱水 #ffd2b0；曲線 0°C #8fe9ff、25°C #b7ffb0、60°C #ffb070；螢光 #7dff8a。
    版面（第 1、2 步固定，不跳位）：
      左（x 40～520）＝實驗桌上三個燒杯（冰水 0°C／室溫 25°C／熱水 60°C），各插一支溫度計、斜靠一支螢光棒；
@@ -42,7 +42,7 @@
   const GLOW = '#7dff8a', C_OK = '#4ade80', DIM = '#cfdad5';
   const bump = k => (k <= 0 || k >= 1) ? 0 : Math.sin(Math.PI * k);
 
-  /* 三杯水：與動手做 chem1_lab_gl 同色 */
+  /* 三杯水 */
   const KS = [
     { T: 0, k: 0.35, zh: '冰水 0°C', en: 'Ice 0°C', w: '#9fd8ff', col: '#8fe9ff', th: 0.18 },
     { T: 25, k: 1, zh: '室溫 25°C', en: 'Room 25°C', w: '#b8e6ff', col: '#b7ffb0', th: 0.42 },

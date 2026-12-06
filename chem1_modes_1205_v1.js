@@ -146,11 +146,11 @@
     tab1: ['ms'],
     tab2: ['cc'],
     tab3: ['mt', 'sf'],
-    tab4: ['gl', 'mb', 'pr'],
+    tab4: ['mb', 'pr'],
     tab5: ['th']
   };
   /* 同一主分頁有兩座以上實驗台時，只顯示目前子分頁那一座（其餘隱藏，RAF 也跟著停）。tab1/2/5 各只有一座，整個分頁都顯示。 */
-  const LAB_SUB = { mt: ['tab3', 'nature'], sf: ['tab3', 'surface'], gl: ['tab4', 'temp'], mb: ['tab4', 'dist'], pr: ['tab4', 'conc'] };
+  const LAB_SUB = { mt: ['tab3', 'nature'], sf: ['tab3', 'surface'], mb: ['tab4', 'dist'], pr: ['tab4', 'conc'] };
   function applyLabVis() {
     Object.keys(LAB_SUB).forEach(k => {
       const d = document.getElementById('lab-' + k); if (!d) return;
