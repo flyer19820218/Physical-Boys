@@ -9,6 +9,20 @@
   if (window.__siteFabs) return;
   window.__siteFabs = true;
 
+  /* 暫時隱藏的功能鍵（2026-12-07，老師暫時用不到）：要恢復，就把名字從 HIDE_FABS 拿掉；清空成 [] ＝ 全部顯示。
+   * 'back'＝左上角左箭頭「回單元總覽」；'pen'＝鋼筆「畫筆工具」（連同它的工具列、選單一起藏）。
+   * 搜尋、進度、電視鍵的位置是自動量前面按鈕排的，所以藏了會自動靠攏，不會留空位。改完要換 html 裡的 ?v=。 */
+  var HIDE_FABS = ['back', 'pen'];
+  var HIDE_SEL = { back: 'a.back-fab', pen: '#pt-fab,#pt-bar,#pt-menu' };
+  (function () {
+    var sel = HIDE_FABS.map(function (k) { return HIDE_SEL[k]; }).filter(Boolean).join(',');
+    if (!sel) return;
+    var st = document.createElement('style');
+    st.id = 'sf-hide-fabs';
+    st.textContent = sel + '{display:none!important}';
+    (document.head || document.documentElement).appendChild(st);
+  })();
+
   var SCRIPT_SRC = (document.currentScript && document.currentScript.src) || location.href;
   var DATA_URL = new URL('museum/data/lessons.json?v=20261203', SCRIPT_SRC).href;
   var SCHEDULE_URL = new URL('museum/schedule.js?v=20261117e', SCRIPT_SRC).href;
