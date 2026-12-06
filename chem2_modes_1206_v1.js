@@ -172,7 +172,21 @@
     });
   }
   const prevSetSub = window.setSub;
-  if (typeof prevSetSub === 'function') window.setSub = function () { const r = prevSetSub.apply(this, arguments); try { applyLabVis(); } catch (_) {} return r; };
+  /* 隨堂練習放在最後（2026-12-07 老師指定）：動手做實驗台搬進目前子頁、插在隨堂練習（.quiz-block）前面；
+     順序＝子頁內容 → 概念收束 → 動手做 → 隨堂練習。子頁沒有題目就放在子頁最後。 */
+  function placeLabs() {
+    Object.keys(LAB_OF).forEach(t => {
+      const sv = document.querySelector('#' + t + ' .sub-view.active'); if (!sv) return;
+      LAB_OF[t].forEach(k => {
+        const d = document.getElementById('lab-' + k); if (!d) return;
+        const q = sv.querySelector(':scope > .quiz-block');
+        if (q) { if (d.nextElementSibling !== q) sv.insertBefore(d, q); }
+        else if (d.parentElement !== sv || sv.lastElementChild !== d) sv.appendChild(d);
+      });
+    });
+  }
+  window.placeLabs = placeLabs;
+  if (typeof prevSetSub === 'function') window.setSub = function () { const r = prevSetSub.apply(this, arguments); try { applyLabVis(); placeLabs(); } catch (_) {} return r; };
   const prevStart = window.startCurrent;
   window.startCurrent = function () { prevStart(); syncLabs(); };
   document.addEventListener('langchange', () => {
@@ -181,6 +195,7 @@
     Object.keys(L).forEach(k => { try { L[k].relang && L[k].relang(); } catch (_) {} });
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(applyLabVis, 0)); else applyLabVis();
-  window.addEventListener('load', () => setTimeout(syncLabs, 250));
+  window.addEventListener('load', () => setTimeout(() => { placeLabs(); syncLabs(); }, 250));
+  window.addEventListener('load', () => setTimeout(placeLabs, 1200));
   if (window.W5) W5.mode = 'step';
 })();
