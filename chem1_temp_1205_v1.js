@@ -281,7 +281,7 @@
     if (a <= 0.02) return;
     const u = s.u, t = s.t, cx = 750, cy = 240, Ls = 330, wd = 46;
     C3.panel(c, PX0, PY0, PW, PH, { a, bg: 'rgba(11,26,21,0.9)', col: W5.rgba(COL.teal, 0.6), lw: 2.4 });
-    T(c, a, L('放大：螢光棒裡面', 'Close-up: inside a glow stick'), cx, 114, COL.teal, 24, 'center', false, 340);
+    T(c, a, L('放大：螢光棒裡面', 'Inside a glow stick'), cx, 114, COL.teal, 24, 'center', false, 340);
     const pre = ease(seg(u, 2.4, 3.0)), snap = ease(seg(u, TCRACK, TCRACK + 0.3));
     const bend = 0.3 * pre * (1 - snap) + 0.012 * Math.sin(t * 22) * pre * (1 - snap);
     const spread = ease(seg(u, TCRACK, TCRACK + 0.9)), lit = 0.85 * spread + 0.08 * Math.sin(t * 2.4) * spread;
@@ -393,10 +393,10 @@
       };
     });
     rig(c, s, sts, k);
-    const cardK = ease(seg(u, 4.4, 5.0));
-    anatomy(c, s, k * (1 - cardK));
-    startCard(c, s, k * cardK, 5.0);
-    C3.stamp(c, L('越熱，一開始越亮', 'Hotter → brighter at first'), 750, 434, COL.coral, seg(u, 6.7, 7.3), k, 26, 340);
+    const cardOut = ease(seg(u, 4.3, 4.7)), cardIn = ease(seg(u, 4.7, 5.1));
+    anatomy(c, s, k * (1 - cardOut));
+    startCard(c, s, k * cardIn, 5.0);
+    C3.stamp(c, L('越熱，一開始越亮', 'Hotter → brighter'), 750, 434, COL.coral, seg(u, 6.7, 7.3), k, 26, 340);
     const s1 = k * (1 - ease(seg(u, 2.2, 2.4))), s2 = k * ease(seg(u, 2.4, 2.6)) * (1 - ease(seg(u, 3.3, 3.5))), s3 = k * ease(seg(u, 3.6, 4.0));
     P(c, s1, L('三支一樣的螢光棒，先泡在水裡', 'Three identical glow sticks soak in the water'), 282, 104, COL.white, 22, 'center', false, 500);
     P(c, s2, L('三支同時折亮！', 'Snap all three at once!'), 282, 104, COL.yellow, 22, 'center', false, 500);
