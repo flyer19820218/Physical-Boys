@@ -543,6 +543,9 @@
     C3.caption(c, ease(seg(u, 8.6, 9.2)), L('同樣 10 秒，剛開始 3.06 mL/s，後來只剩 0.18 mL/s，曲線也越來越平', 'The same 10 s: 3.06 mL/s at first, only 0.18 mL/s later, and the curve flattens'));
   }
 
+  /* 動手做（chem1_lab_ms）直接借用這組器材的畫法，確保動畫與實驗台長得一樣 */
+  window.C1Measure = { apparatus, stopwatch, readouts, V, RF, BENCH, KX0, KY0, KW, KH, PX, PY, PW, PH, G };
+
   W5.register('measure', {
     canvas: 'cvs-measure',
     steps: [9, 9, 10, 10],
