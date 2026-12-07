@@ -2846,52 +2846,88 @@
 
   /* ==================================================================
      分頁三：金屬放進硫酸銅溶液（960 × 500）
-       左：巨觀——燒杯裡的藍色硫酸銅溶液、鋅片（或鐵釘）
-       右：放大到原子——Cu²⁺ 碰到金屬表面，金屬原子的 2 個電子跑過去，
-           Cu²⁺ 變成銅原子黏在表面；失去電子的金屬原子變成離子游進溶液。
+       左：巨觀——鐵架吊著鋅片（或鐵釘），垂直降進 2.5D 燒杯裡的藍色硫酸銅溶液；
+           浸在溶液裡的表面長出紅棕色毛絨狀的銅（部分剝落沉到杯底），藍色從金屬周圍開始變淡（擴散）。
+       右：2.5D 放大鏡——Cu²⁺ 游到金屬表面，表面金屬原子的 2 個電子沿弧線跳過去，
+           Cu²⁺ 變成銅原子堆在表面；失去電子的金屬原子變成離子游進溶液。
      電子一律藍色（第二定律 2.2.1），正離子的「2+」用正電荷的橘色。
+     狀態：ION.busy（放入後到反應跑完為 true）、ION.done（反應跑完為 true）。
      ================================================================== */
-  const IO = { W: 960, H: 500, B: 450, BX: 190, SURF: 276, MAG: { x: 650, y: 245, r: 195 }, COLS: [484, 518, 552], SLOT: 586, RUN: 15 };
-  const IO_ROWS = [80, 114, 148, 182, 216, 250, 284, 318, 352, 386];
-  const IO_PAIRS = [[3, 2], [6, 5], [1, 0], [8, 7], [4, 9]];   /* [銅落腳的列, 送出電子的金屬原子列] */
+  const IO = { W: 960, H: 500, B: 402, BX: 210, SURF: 263, MAG: { x: 645, y: 212, r: 172 }, COLS: [474, 516, 558], SLOT: 600, RUN: 12.5,
+               DIP: 1.3, BW: 200, BH: 165, LV: 0.72, UP: 31, DOWN: 206, STX: 48, AR: 20 };
+  /* 放大窗裡的列（九列，最上與最下兩列大多在圓外） */
+  const IO_ROWS = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => IO.MAG.y + (i - 4) * 42);
+  /* [銅落腳的列, 送出電子的金屬原子列]：送出電子的原子沿自己那一列往右游走，所以那一格不能已經有銅 */
+  const IO_PAIRS = [[4, 3], [6, 5], [3, 2], [5, 7], [2, 1]];
   const IO_METAL = {
-    Zn: { name: ['鋅片', 'zinc strip'], el: 'Zn', end: [236, 244, 250], endA: 0.1 },
-    Fe: { name: ['鐵釘', 'iron nail'], el: 'Fe', end: [170, 220, 150], endA: 0.3 }
+    Zn: { name: ['鋅片', 'zinc strip'], el: 'Zn', end: [226, 238, 244], endA: 0.12 },
+    Fe: { name: ['鐵釘', 'iron nail'], el: 'Fe', end: [166, 214, 150], endA: 0.32 }
   };
-  const ION = { m: 'Zn', t0: null, ev: 0, ions: [], lat: [], deps: [], free: [], elec: [], last: 0, done: false };
+  const IO_BLUE = [38, 118, 212], IO_BLUE_A = 0.62, IO_MLEN = 130, IO_THREAD = 24;
+  const ION = { m: 'Zn', t0: null, ev: 0, ions: [], lat: [], deps: [], free: [], elec: [], last: 0, done: false,
+                busy: false, ne: 0, micro: false, rip: null, flakes: [], pile: [], nextFlake: 0, sites: null, sitesFor: '' };
 
   function ionInit() {
-    const r = kRand(97);
-    ION.ions = Array.from({ length: 8 }, () => ({ x: 640 + r() * 180, y: 90 + r() * 310, vx: 0, vy: 0, tgt: null, stage: 0 }));
+    const r = kRand(97), M = IO.MAG;
+    ION.ions = [];
+    for (let i = 0; i < 6; i++) {
+      const y = M.y - 125 + i * 50, hw = Math.sqrt(Math.max(0, (M.r - 26) ** 2 - (y - M.y) ** 2));
+      const xa = IO.SLOT + 34, xb = Math.max(xa + 1, M.x + hw);
+      ION.ions.push({ x: xa + r() * (xb - xa), y, vx: 0, vy: 0, tgt: null, stage: 0 });
+    }
     ION.lat = [];
-    IO.COLS.forEach((x, ci) => IO_ROWS.forEach((y, ri) => ION.lat.push({ x, y, ci, ri, gone: false })));
+    IO.COLS.forEach((x, ci) => IO_ROWS.forEach((y, ri) => ION.lat.push({ x, y, ci, ri, gone: false, ox: null })));
     ION.deps = []; ION.free = []; ION.elec = []; ION.ev = 0; ION.t0 = null; ION.done = false; ION.plan = null;
+    ION.busy = false; ION.ne = 0; ION.micro = false; ION.rip = null; ION.flakes = []; ION.pile = []; ION.nextFlake = 0;
   }
   function ionPick(m) {
     ION.m = m;
     ['Zn', 'Fe'].forEach(k => document.getElementById('ion-m-' + k).classList.toggle('active', k === m));
     ionInit(); ionHTML();
   }
-  function ionGo() { if (ION.t0 !== null) return; ION.t0 = kNow(); ionHTML(); }
+  function ionGo() { if (ION.t0 !== null) return; ION.t0 = kNow(); ION.busy = true; ION.done = false; ionHTML(); }
   function ionReset() { ionInit(); ionHTML(); }
-  function ionFrac(t) { return ION.t0 === null ? 0 : kClamp((t - ION.t0) / IO.RUN, 0, 1); }
+  /* 反應進度 0～1：金屬碰到溶液（DIP 秒）之後才開始 */
+  function ionFrac(t) { return ION.t0 === null ? 0 : kClamp((t - ION.t0 - IO.DIP) / IO.RUN, 0, 1); }
+  /* 夾子高度：未放入時在上方；放入時 DIP 秒內垂直降下 */
+  function ionClampY(t) {
+    if (ION.t0 === null) return IO.UP;
+    return kLerp(IO.UP, IO.DOWN, kEase(kClamp((t - ION.t0) / IO.DIP, 0, 1)));
+  }
+  /* 擺動：未放入時輕輕晃；放入後被溶液擋住，很快停下來 */
+  function ionSwing(t) {
+    const A = ION.t0 === null ? 0.045 : 0.045 * Math.exp(-(t - ION.t0) * 2.6);
+    return A * Math.sin(t * 1.7) + A * 0.25 * Math.sin(t * 3.1 + 1);
+  }
 
   function ionStep(t, dt) {
-    const k = kClamp(dt * 60, 0, 3), M = IO.MAG;
-    /* 離子在溶液裡亂跑（布朗運動） */
-    const wander = s => {
-      s.vx = kClamp(s.vx + (Math.random() - 0.5) * 0.18, -0.9, 0.9); s.vy = kClamp(s.vy + (Math.random() - 0.5) * 0.18, -0.9, 0.9);
-      s.x += s.vx * k; s.y += s.vy * k;
-      const dx = s.x - M.x, dy = s.y - M.y, d = Math.hypot(dx, dy);
-      if (d > M.r - 22) { s.x = M.x + dx / d * (M.r - 22); s.y = M.y + dy / d * (M.r - 22); s.vx *= -0.6; s.vy *= -0.6; }
-      if (s.x < IO.SLOT + 30) { s.x = IO.SLOT + 30; s.vx = Math.abs(s.vx); }
+    const k = kClamp(dt * 60, 0, 3), M = IO.MAG, R = IO.AR;
+    /* 球與「2+」角標都要留在圓裡（角標在圓的右半邊時改貼在球的左上角，見 ionBadgeSide） */
+    const keepIn = s => {
+      let hit = false;
+      const pull = (ox, oy, lim) => {
+        const dx = s.x + ox - M.x, dy = s.y + oy - M.y, d = Math.hypot(dx, dy);
+        if (d > lim) { s.x -= dx / d * (d - lim); s.y -= dy / d * (d - lim); hit = true; }
+      };
+      pull(0, 0, M.r - R - 8);
+      pull(ionBadgeSide(s.x) * 26, -22, M.r - 24);
+      return hit;
     };
-    ION.ions.forEach(s => { if (!s.tgt) wander(s); });
-    ION.free.forEach(s => { if (s.out > 0) { s.x += 1.2 * k; s.out -= dt; } else wander(s); });
+    /* 離子在溶液裡亂跑（布朗運動） */
+    const wander = (s, sp) => {
+      s.vx = kClamp(s.vx + (Math.random() - 0.5) * 0.16, -sp, sp); s.vy = kClamp(s.vy + (Math.random() - 0.5) * 0.16, -sp, sp);
+      s.x += s.vx * k; s.y += s.vy * k;
+      if (keepIn(s)) { s.vx *= -0.6; s.vy *= -0.6; }
+      if (s.x < IO.SLOT + 34) { s.x = IO.SLOT + 34; s.vx = Math.abs(s.vx); }
+    };
+    const sp = ION.t0 === null ? 0.55 : 0.8;
+    ION.ions.forEach(s => { if (!s.tgt) wander(s, sp); });
+    ION.free.forEach(s => { if (s.out > 0) { s.x += 1.15 * k; s.out -= dt; } else wander(s, sp); });
     /* 離子彼此推開，不要疊在一起 */
-    const all = ION.ions.filter(s => !s.tgt).concat(ION.free), fixed = ION.ions.filter(s => s.tgt).concat(ION.deps);
-    const GAP = 54;
-    for (let i = 0; i < all.length; i++) {
+    const all = ION.ions.filter(s => !s.tgt).concat(ION.free.filter(s => !(s.out > 0))), fixed = ION.ions.filter(s => s.tgt).concat(ION.deps, ION.free.filter(s => s.out > 0));
+    const GAP = 62;
+    for (let it = 0; it < 4; it++) for (let i = 0; i < all.length; i++) {
+      if (i === 0 && it > 0) all.forEach(keepIn);
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i], b = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01;
         if (d < GAP) { const push = (GAP - d) / 2, ux = dx / d, uy = dy / d; a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push; }
@@ -2901,16 +2937,14 @@
         if (d < GAP) { a.x += dx / d * (GAP - d); a.y += dy / d * (GAP - d); }
       });
     }
-    /* 推開之後，還是要留在圓圈裡、留在金屬表面的右邊 */
     all.forEach(a => {
-      const dx = a.x - M.x, dy = a.y - M.y, d = Math.hypot(dx, dy);
-      if (d > M.r - 22) { a.x = M.x + dx / d * (M.r - 22); a.y = M.y + dy / d * (M.r - 22); }
-      if (a.x < IO.SLOT + 30 && !(a.out > 0)) a.x = IO.SLOT + 30;
+      keepIn(a);
+      if (a.x < IO.SLOT + 34) a.x = IO.SLOT + 34;
     });
-    /* 事件：每隔一段時間，派一顆 Cu²⁺ 游到金屬表面 */
-    if (ION.t0 !== null && !ION.done) {
+    /* 事件：金屬碰到溶液之後，每隔一段時間派一顆 Cu²⁺ 游到金屬表面 */
+    if (ION.t0 !== null && !ION.micro) {
       const el = t - ION.t0;
-      if (!ION.plan && ION.ev < IO_PAIRS.length && el > 0.6 + ION.ev * 2.6) {
+      if (!ION.plan && ION.ev < IO_PAIRS.length && el > IO.DIP + 0.3 + ION.ev * 2.4) {
         const [dr, sr] = IO_PAIRS[ION.ev], ty = IO_ROWS[dr];
         let best = null, bd = 1e9;
         ION.ions.forEach(s => { if (s.tgt) return; const d = Math.hypot(s.x - IO.SLOT, s.y - ty); if (d < bd) { bd = d; best = s; } });
@@ -2918,26 +2952,30 @@
       }
       const P = ION.plan;
       if (P) {
+        const src = ION.lat.find(a => a.ci === 2 && a.ri === P.sr);
         if (P.stage === 'swim') {
-          const s = P.ion, dx = s.tgt.x - s.x, dy = s.tgt.y - s.y, d = Math.hypot(dx, dy), v = 2.4 * k;
-          if (d <= v) { s.x = s.tgt.x; s.y = s.tgt.y; P.stage = 'e'; P.t = t;
-            const src = ION.lat.find(a => a.ci === 2 && a.ri === P.sr);
-            [0, 0.18].forEach(dl => ION.elec.push({ t0: t + dl, sx: src.x, sy: src.y, tx: s.x - 6, ty: s.y, via: 566 }));
+          const s = P.ion, dx = s.tgt.x - s.x, dy = s.tgt.y - s.y, d = Math.hypot(dx, dy), v = 2.6 * k;
+          if (d <= v) {
+            s.x = s.tgt.x; s.y = s.tgt.y; P.stage = 'e'; P.t = t; src.ox = t;
+            [0, 0.28].forEach(dl => ION.elec.push({ t0: t + dl, sx: src.x + 6, sy: src.y, tx: s.x - 4, ty: s.y, hit: false }));
           } else { s.x += dx / d * v; s.y += dy / d * v; }
-        } else if (P.stage === 'e' && t - P.t > 1.25) {
-          /* 電子到了：Cu²⁺ → Cu（黏在表面）；送出電子的金屬原子 → M²⁺（游進溶液） */
-          ION.deps.push({ x: IO.SLOT, y: IO_ROWS[P.dr] });
+        } else if (P.stage === 'e' && t - P.t > 1.35) {
+          /* 電子到了：Cu²⁺ → Cu（堆在表面）；送出電子的金屬原子 → M²⁺（游進溶液） */
+          ION.deps.push({ x: IO.SLOT, y: IO_ROWS[P.dr], t0: t });
           ION.ions.splice(ION.ions.indexOf(P.ion), 1);
-          const src = ION.lat.find(a => a.ci === 2 && a.ri === P.sr);
           src.gone = true;
-          ION.free.push({ x: src.x + 4, y: src.y, vx: 0.6, vy: 0, out: 1.2 });
+          ION.free.push({ x: src.x, y: src.y, vx: 0.5, vy: 0, out: 1.3 });
           ION.ev++; ION.plan = null;
-          if (ION.ev >= IO_PAIRS.length) { ION.done = true; }
+          if (ION.ev >= IO_PAIRS.length) ION.micro = true;
           ionHTML();
         }
       }
     }
+    /* 電子抵達 Cu²⁺ 才算一個 */
+    ION.elec.forEach(e => { if (!e.hit && t - e.t0 >= 0.95) { e.hit = true; ION.ne++; ionHTML(); } });
     ION.elec = ION.elec.filter(e => t - e.t0 < 1.3);
+    /* 全部跑完：微觀事件結束、巨觀變色也到底 */
+    if (ION.t0 !== null && !ION.done && ION.micro && ionFrac(t) >= 1) { ION.done = true; ION.busy = false; ionHTML(); }
   }
 
   function ionDraw() {
@@ -2948,105 +2986,324 @@
     const f = ionFrac(t);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; e_noglow(c);
     c.clearRect(0, 0, IO.W, IO.H);
-    c.drawImage(kBackground(IO.W, IO.H, IO.B), 0, 0);
-    ionMacro(c, t, f);
+    c.drawImage(kBackground(IO.W, IO.H, IO.H + 14), 0, 0);
+    ChemGlass.bench(c, IO.B, IO.W, IO.H);
+    ionMacro(c, t, f, dt);
     ionMicro(c, t, f);
     ionLegend(c);
   }
-  function ionSolution(f) {
+  /* 溶液顏色：d＝這裡的 Cu²⁺ 被用掉多少（0～1） */
+  function ionSolRGB(d) {
     const E = IO_METAL[ION.m];
-    const blue = [47, 128, 214], a = 0.6 * (1 - f) + E.endA * f;
-    const col = blue.map((v, i) => Math.round(v + (E.end[i] - v) * f));
-    return `rgba(${col[0]},${col[1]},${col[2]},${a.toFixed(3)})`;
+    return { rgb: IO_BLUE.map((v, i) => Math.round(v + (E.end[i] - v) * d)), a: IO_BLUE_A * (1 - d) + E.endA * d };
   }
-  function ionMacro(c, t, f) {
-    const X = IO.BX, B = IO.B, w = 180, h = 220, x0 = X - w / 2, top = B - h;
-    /* 支架 */
-    c.fillStyle = '#4c5a5e'; e_rr(c, 20, B - 10, 70, 10, 3); c.fill();
-    c.fillStyle = '#7d8a8f'; c.fillRect(52, 150, 6, B - 160);
-    c.fillStyle = '#8f9a9e'; c.fillRect(52, 158, X - 40, 6);
-    /* 溶液 */
-    c.fillStyle = 'rgba(190,230,245,0.08)'; c.fillRect(x0, top, w, h);
-    c.fillStyle = ionSolution(f); c.fillRect(x0 + 3, IO.SURF, w - 6, B - 6 - IO.SURF);
-    c.fillStyle = 'rgba(230,245,255,0.5)'; c.fillRect(x0 + 3, IO.SURF, w - 6, 2);
-    /* 金屬：泡在溶液裡的部分慢慢長出紅棕色的銅 */
-    const dip = ION.t0 === null ? 0 : kClamp((t - ION.t0) / 0.8, 0, 1);
-    const drop = (1 - kEase(dip)) * -60;
-    c.save(); c.translate(0, drop);
-    const Zn = ION.m === 'Zn';
-    const g = c.createLinearGradient(X - 10, 0, X + 10, 0);
-    g.addColorStop(0, Zn ? '#d6dde2' : '#a9a39c'); g.addColorStop(0.5, Zn ? '#aeb8c0' : '#8b847c'); g.addColorStop(1, Zn ? '#8c979f' : '#6c665f');
-    c.fillStyle = g;
-    if (Zn) c.fillRect(X - 9, 170, 18, 240);
-    else { c.fillRect(X - 5, 176, 10, 222); c.beginPath(); c.moveTo(X - 5, 398); c.lineTo(X, 416); c.lineTo(X + 5, 398); c.closePath(); c.fill(); c.fillRect(X - 14, 170, 28, 7); }
+  function ionSolution(f) {
+    const s = ionSolRGB(f);
+    return `rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},${s.a.toFixed(3)})`;
+  }
+  /* 擴散：離金屬越近，越早變淡；f＝1 時整杯都變完 */
+  function ionDeplete(f, dist) { return f <= 0 ? 0 : (f >= 1 ? 1 : Math.pow(f, 0.42 + Math.max(0, dist) / 70)); }
+
+  /* 金屬表面長銅的位置（金屬區域座標：原點＝金屬頂端中央，y 往下） */
+  function ionSites() {
+    if (ION.sitesFor === ION.m && ION.sites) return ION.sites;
+    const Zn = ION.m === 'Zn', r = kRand(Zn ? 31 : 57), out = [];
+    const y0 = IO.SURF - (IO.DOWN + IO_THREAD) + 5;            /* 放下後浸入溶液的位置 */
+    for (let i = 0; i < 320; i++) {
+      const y = y0 + r() * (IO_MLEN - y0 - 2), side = r();
+      let hw = Zn ? 14 : 5;
+      if (!Zn && y > IO_MLEN - 20) hw = 5 * (IO_MLEN - y) / 20;
+      const x = side < 0.32 ? -hw : (side < 0.64 ? hw : (r() * 2 - 1) * hw * 0.85);
+      const edge = side < 0.64 ? (side < 0.32 ? -1 : 1) : 0;
+      out.push({ x, y, edge, th: r() * 0.8, s: 0.7 + r() * 0.8, a: r() * 6.28, k: r() });
+    }
+    ION.sitesFor = ION.m; ION.sites = out;
+    return out;
+  }
+
+  /* 畫金屬（含表面長出來的銅）；local 座標，原點＝金屬頂端中央 */
+  function ionMetal(c, f, t) {
+    const Zn = ION.m === 'Zn', L = IO_MLEN;
+    c.save(); c.lineJoin = 'round';
+    if (Zn) {
+      const w = 28, th = 5;
+      /* 側面（厚度）＋頂面 */
+      c.fillStyle = '#6f7b82';
+      c.beginPath(); c.moveTo(w / 2, 0); c.lineTo(w / 2 + th, -3); c.lineTo(w / 2 + th, L - 3); c.lineTo(w / 2, L); c.closePath(); c.fill();
+      c.fillStyle = '#e6ecef';
+      c.beginPath(); c.moveTo(-w / 2, 0); c.lineTo(-w / 2 + th, -3); c.lineTo(w / 2 + th, -3); c.lineTo(w / 2, 0); c.closePath(); c.fill();
+      /* 正面：金屬光澤 */
+      const g = c.createLinearGradient(-w / 2, 0, w / 2, 0);
+      g.addColorStop(0, '#8d999f'); g.addColorStop(0.22, '#c9d2d7'); g.addColorStop(0.36, '#f4f8fa'); g.addColorStop(0.5, '#b4bec4');
+      g.addColorStop(0.8, '#9aa5ab'); g.addColorStop(1, '#7d888e');
+      c.fillStyle = g; c.fillRect(-w / 2, 0, w, L);
+      /* 斜斜的反光帶（金屬板） */
+      c.save(); c.beginPath(); c.rect(-w / 2, 0, w, L); c.clip();
+      c.fillStyle = 'rgba(255,255,255,0.22)';
+      c.beginPath(); c.moveTo(-w / 2, 34); c.lineTo(w / 2, 18); c.lineTo(w / 2, 26); c.lineTo(-w / 2, 42); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.12)';
+      c.beginPath(); c.moveTo(-w / 2, 92); c.lineTo(w / 2, 70); c.lineTo(w / 2, 82); c.lineTo(-w / 2, 104); c.closePath(); c.fill();
+      c.restore();
+      c.strokeStyle = 'rgba(40,52,58,0.7)'; c.lineWidth = 1; c.strokeRect(-w / 2 + 0.5, 0.5, w - 1, L - 1);
+      /* 掛線的小孔 */
+      c.fillStyle = '#2b3439'; c.beginPath(); c.arc(0, 9, 3.2, 0, Math.PI * 2); c.fill();
+    } else {
+      /* 釘身 */
+      const sw = 5, hy = 6;
+      const g = c.createLinearGradient(-sw, 0, sw, 0);
+      g.addColorStop(0, '#2f3438'); g.addColorStop(0.3, '#8d959a'); g.addColorStop(0.42, '#d5dbde'); g.addColorStop(0.6, '#5b6267'); g.addColorStop(1, '#2a2f33');
+      c.fillStyle = g;
+      c.beginPath(); c.moveTo(-sw, hy); c.lineTo(sw, hy); c.lineTo(sw, L - 20); c.lineTo(0, L); c.lineTo(-sw, L - 20); c.closePath(); c.fill();
+      c.strokeStyle = 'rgba(20,26,30,0.6)'; c.lineWidth = 1; c.stroke();
+      /* 釘頸的防滑紋 */
+      c.strokeStyle = 'rgba(30,36,40,0.7)'; c.lineWidth = 1;
+      for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(-sw, hy + 4 + i * 3); c.lineTo(sw, hy + 2 + i * 3); c.stroke(); }
+      /* 釘頭：有厚度的圓盤 */
+      const hg = c.createLinearGradient(-15, 0, 15, 0);
+      hg.addColorStop(0, '#30363a'); hg.addColorStop(0.35, '#a7afb4'); hg.addColorStop(1, '#2c3135');
+      c.fillStyle = hg; c.fillRect(-15, 0, 30, hy);
+      c.beginPath(); c.ellipse(0, hy, 15, 3.5, 0, 0, Math.PI); c.fill();
+      c.fillStyle = '#b9c1c5'; c.beginPath(); c.ellipse(0, 0, 15, 3.5, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.ellipse(-4, -0.6, 6, 1.3, 0, 0, Math.PI * 2); c.fill();
+    }
+    /* 銅：從表面長出來的紅棕色毛絨顆粒 */
     if (f > 0) {
-      const r = kRand(5);
-      for (let i = 0; i < 70; i++) {
-        const yy = IO.SURF - drop + 4 + r() * (140), xx = X + (r() - 0.5) * (Zn ? 20 : 12), s = 2 + r() * 3.5;
-        if (r() > f * 1.15) continue;
-        c.fillStyle = Zn ? '#7a3a22' : '#a0452a';
-        c.beginPath(); c.arc(xx, yy, s, 0, Math.PI * 2); c.fill();
+      ionSites().forEach(s => {
+        const g = kClamp((f - s.th) / 0.28, 0, 1); if (g <= 0) return;
+        const rr = (0.8 + 1.5 * g) * s.s, ox = s.edge * g * 2.2;
+        const x = s.x + ox, y = s.y;
+        c.fillStyle = '#6e2a14'; c.beginPath(); c.arc(x, y, rr, 0, Math.PI * 2); c.fill();
+        if (g > 0.35) {
+          c.fillStyle = '#8f3c1d';
+          c.beginPath(); c.arc(x + Math.cos(s.a) * rr * 0.9 + s.edge * 1.5, y + Math.sin(s.a) * rr * 0.9, rr * 0.75, 0, Math.PI * 2); c.fill();
+        }
+        c.fillStyle = s.k > 0.6 ? '#d47a4a' : '#b0532c';
+        c.beginPath(); c.arc(x - rr * 0.3, y - rr * 0.35, rr * 0.42, 0, Math.PI * 2); c.fill();
+        /* 毛絨：邊緣伸出的小鬚 */
+        if (s.edge && g > 0.6) {
+          c.strokeStyle = 'rgba(150,62,30,0.8)'; c.lineWidth = 1;
+          c.beginPath(); c.moveTo(x, y); c.lineTo(x + s.edge * (3 + 3 * s.k) * g, y - 2 + s.k * 4); c.stroke();
+        }
+      });
+    }
+    c.restore();
+  }
+
+  function ionMacro(c, t, f, dt) {
+    const X = IO.BX, B = IO.B, cy = ionClampY(t), th = ionSwing(t);
+    const hx = X, hy = cy + 8;                           /* 掛鉤下端＝擺動的支點 */
+    const top = hy + IO_THREAD - 8;                      /* 金屬頂端（未旋轉時） */
+    const Zn = ION.m === 'Zn';
+    /* 金屬碰到液面的那一刻：漣漪 */
+    if (ION.t0 !== null && ION.rip === null && top + IO_MLEN >= IO.SURF) ION.rip = t;
+    /* 鐵架（立桿、十字夾、夾臂）＋掛鉤 */
+    ChemGlass.stand(c, { x: IO.STX, y: B, h: 386, clampY: cy, clampX: X + 6 });
+    c.strokeStyle = '#59646a'; c.lineWidth = 2.4; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(X, cy + 1); c.lineTo(X, hy - 3); c.arc(X + 3, hy - 3, 3, Math.PI, Math.PI * 0.2, true); c.stroke();
+    const drawHung = (clipBelow) => {
+      c.save();
+      c.translate(hx, hy); c.rotate(th);
+      /* 細線 */
+      c.strokeStyle = 'rgba(240,232,210,0.9)'; c.lineWidth = 1.3;
+      if (Zn) { c.beginPath(); c.moveTo(0, 0); c.lineTo(0, IO_THREAD - 8 + 9); c.stroke(); }
+      else { c.beginPath(); c.moveTo(0, 0); c.lineTo(-5, IO_THREAD - 8 + 11); c.moveTo(0, 0); c.lineTo(5, IO_THREAD - 8 + 11); c.stroke(); }
+      c.translate(0, IO_THREAD - 8);
+      ionMetal(c, f, t);
+      if (Zn) { c.strokeStyle = 'rgba(240,232,210,0.9)'; c.lineWidth = 1.3; c.beginPath(); c.ellipse(0, 7, 3.5, 4, 0, 0, Math.PI * 2); c.stroke(); }
+      else { c.fillStyle = 'rgba(240,232,210,0.9)'; c.beginPath(); c.ellipse(0, 11, 6, 2, 0, 0, Math.PI * 2); c.fill(); }
+      c.restore();
+    };
+    /* 先畫一次整根（燒杯外面露出的部分），杯內再畫一次蓋在後壁之上 */
+    drawHung();
+    /* 剝落的銅粉：往下沉到杯底 */
+    const bot = B - IO.BW * 0.13, ryB = IO.BW * 0.13, surfY = IO.SURF;
+    if (f > 0.18 && !ION.done && t > ION.nextFlake) {
+      ION.nextFlake = t + 0.35 + Math.random() * 0.5;
+      const S = ionSites(), s = S[Math.floor(Math.random() * S.length)];
+      if (f > s.th + 0.1) {
+        const lx = s.x + s.edge * 3, ly = s.y, cs = Math.cos(th), sn = Math.sin(th);
+        ION.flakes.push({ x: hx + lx * cs - (ly + IO_THREAD - 8) * sn, y: hy + lx * sn + (ly + IO_THREAD - 8) * cs, vy: 0, ph: Math.random() * 6, r: 1.6 + Math.random() * 1.8,
+                          ty: bot - 4 + (Math.random() - 0.3) * ryB * 1.2 });
       }
     }
-    c.fillStyle = '#8f9a9e'; c.fillRect(X - 14, 158, 28, 14);
+    ION.flakes.forEach(p => { p.vy = Math.min(38, p.vy + 60 * dt); p.y += p.vy * dt; p.x += Math.sin(t * 3 + p.ph) * 0.3; if (p.y >= p.ty) { p.y = p.ty; p.land = true; } });
+    ION.flakes.filter(p => p.land).forEach(p => ION.pile.push({ x: p.x, y: p.y, r: p.r }));
+    ION.flakes = ION.flakes.filter(p => !p.land);
+    /* 液體：一格一格算顏色（離金屬近的先變淡） */
+    const liquid = (cc, g, alpha, frontOnly) => {
+      const x0 = Math.round(g.x0 + 2.4), x1 = Math.round(g.x1 - 2.4), rx = (x1 - x0) / 2, ryS = g.ry * 0.92, y1 = g.bot + g.ry;
+      cc.save();
+      cc.beginPath();
+      if (frontOnly) { cc.rect(x0, surfY, x1 - x0, y1 - surfY); }
+      else { cc.moveTo(x0, surfY); cc.ellipse(X, surfY, rx, ryS, 0, Math.PI, Math.PI * 2); cc.lineTo(x1, y1); cc.lineTo(x0, y1); cc.closePath(); }
+      cc.clip();
+      const mBot = top + IO_MLEN, CELL = 4;
+      for (let y = Math.floor(surfY - ryS); y < y1; y += CELL) {
+        for (let x = x0; x < x1; x += CELL) {
+          const cx = x + CELL / 2, cyy = y + CELL / 2;
+          const dyv = cyy < surfY ? surfY - cyy : (cyy > mBot ? cyy - mBot : 0);
+          let dist = Math.hypot(Math.abs(cx - X) - 6, dyv * 0.8);
+          dist += 9 * Math.sin(cyy * 0.045 + t * 0.6 + cx * 0.02) * Math.min(1, f * 3);
+          const s = ionSolRGB(ionDeplete(f, dist));
+          cc.fillStyle = `rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},${(s.a * alpha).toFixed(3)})`;
+          cc.fillRect(x, y, CELL, CELL);
+        }
+      }
+      cc.restore();
+    };
+    ChemGlass.beaker(c, { x: X, y: B, w: IO.BW, h: IO.BH, level: 0, ticks: true, inner: (cc, g) => {
+      liquid(cc, g, 0.62, false);
+      /* 杯底的銅粉 */
+      ION.pile.forEach(p => { cc.fillStyle = '#7a3219'; cc.beginPath(); cc.ellipse(p.x, p.y, p.r * 1.3, p.r * 0.7, 0, 0, Math.PI * 2); cc.fill(); cc.fillStyle = 'rgba(214,122,74,0.8)'; cc.beginPath(); cc.arc(p.x - 0.5, p.y - 0.6, p.r * 0.45, 0, Math.PI * 2); cc.fill(); });
+      drawHung();
+      ION.flakes.forEach(p => { cc.fillStyle = '#8a3b1d'; cc.beginPath(); cc.arc(p.x, p.y, p.r, 0, Math.PI * 2); cc.fill(); });
+      liquid(cc, g, 0.5, true);
+      /* 液面：亮邊、反光、漣漪 */
+      const rx = (g.x1 - g.x0) / 2 - 2.4, ryS = g.ry * 0.92;
+      cc.fillStyle = 'rgba(255,255,255,0.12)'; cc.beginPath(); cc.ellipse(X - rx * 0.2, surfY - ryS * 0.12, rx * 0.6, ryS * 0.5, 0, 0, Math.PI * 2); cc.fill();
+      cc.strokeStyle = 'rgba(235,250,255,0.7)'; cc.lineWidth = 1.3; cc.beginPath(); cc.ellipse(X, surfY, rx, ryS, 0, 0, Math.PI); cc.stroke();
+      if (ION.rip !== null) {
+        cc.save(); cc.beginPath(); cc.ellipse(X, surfY, rx, ryS, 0, 0, Math.PI * 2); cc.clip();
+        [0, 0.22, 0.44].forEach(dl => {
+          const age = t - ION.rip - dl; if (age <= 0 || age > 1.4) return;
+          const R = 12 + age * 80;
+          cc.strokeStyle = `rgba(235,250,255,${(0.75 * (1 - age / 1.4)).toFixed(3)})`; cc.lineWidth = 1.6;
+          cc.beginPath(); cc.ellipse(X, surfY, R, R * ryS / rx, 0, 0, Math.PI * 2); cc.stroke();
+        });
+        cc.restore();
+        /* 金屬穿過液面的地方：一圈小小的亮邊 */
+        if (t - ION.rip > 0.3) { cc.strokeStyle = 'rgba(235,250,255,0.45)'; cc.lineWidth = 1.2; cc.beginPath(); cc.ellipse(X, surfY, Zn ? 20 : 10, 3.5, 0, 0, Math.PI); cc.stroke(); }
+      }
+      /* 液體的圓柱明暗 */
+      const sg = cc.createLinearGradient(g.x0, 0, g.x1, 0);
+      sg.addColorStop(0, 'rgba(6,16,12,0.22)'); sg.addColorStop(0.25, 'rgba(6,16,12,0)'); sg.addColorStop(0.8, 'rgba(6,16,12,0)'); sg.addColorStop(1, 'rgba(6,16,12,0.26)');
+      cc.fillStyle = sg; cc.fillRect(g.x0, surfY, g.x1 - g.x0, g.bot + g.ry - surfY);
+    } });
+    /* 夾臂在燒杯口的上方（深度在杯子中間），要蓋在後杯緣之上：再畫一次夾臂與掛鉤 */
+    const ag = c.createLinearGradient(0, cy - 3, 0, cy + 3);
+    ag.addColorStop(0, '#dfe7ea'); ag.addColorStop(1, '#5d686f');
+    c.fillStyle = ag; c.fillRect(IO.STX + 9, cy - 3, X + 6 - IO.STX - 9, 6);
+    c.strokeStyle = '#59646a'; c.lineWidth = 2.4; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(X, cy + 1); c.lineTo(X, hy - 3); c.arc(X + 3, hy - 3, 3, Math.PI, Math.PI * 0.2, true); c.stroke();
+    /* 放大鏡連線：從浸在溶液裡的金屬表面拉到放大窗 */
+    const M = IO.MAG, px = X + (Zn ? 15 : 6), py = ION.t0 === null ? top + 70 : Math.min(330, top + 100);
+    c.save(); c.setLineDash([7, 6]); c.strokeStyle = 'rgba(255,224,102,0.55)'; c.lineWidth = 1.6;
+    const a1 = Math.PI - 0.72, a2 = Math.PI + 0.72;
+    c.beginPath(); c.moveTo(px, py); c.lineTo(M.x + Math.cos(a2) * (M.r + 10), M.y + Math.sin(a2) * (M.r + 10)); c.stroke();
+    c.beginPath(); c.moveTo(px, py); c.lineTo(M.x + Math.cos(a1) * (M.r + 10), M.y + Math.sin(a1) * (M.r + 10)); c.stroke();
     c.restore();
-    /* 燒杯外框 */
-    c.strokeStyle = 'rgba(220,240,255,0.75)'; c.lineWidth = 2.5;
-    c.beginPath(); c.moveTo(x0 - 6, top - 5); c.lineTo(x0, top); c.lineTo(x0, B - 4); c.quadraticCurveTo(x0, B, x0 + 4, B);
-    c.lineTo(x0 + w - 4, B); c.quadraticCurveTo(x0 + w, B, x0 + w, B - 4); c.lineTo(x0 + w, top); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(x0 + 8, top + 12, 4, h - 30);
-    /* 放大鏡連線 */
-    const M = IO.MAG;
-    c.save(); c.setLineDash([6, 6]); c.strokeStyle = 'rgba(246,243,234,0.4)'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(X + 10, 330); c.lineTo(M.x - M.r * 0.86, M.y - M.r * 0.5); c.stroke();
-    c.beginPath(); c.moveTo(X + 10, 330); c.lineTo(M.x - M.r * 0.86, M.y + M.r * 0.5); c.stroke();
-    c.restore();
-    c.fillStyle = 'rgba(255,224,102,0.9)'; c.beginPath(); c.arc(X + 10, 330, 4, 0, Math.PI * 2); c.fill();
-    if (ION.t0 !== null && !ION.done) e_txt(c, tr('⏩ 時間快轉中', '⏩ Fast-forward'), X + 10, 136, '#ffe066', 18, 'center');
+    c.strokeStyle = 'rgba(255,224,102,0.95)'; c.lineWidth = 2; c.beginPath(); c.arc(px, py, 7, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = 'rgba(255,224,102,0.95)'; c.beginPath(); c.arc(px, py, 2.5, 0, Math.PI * 2); c.fill();
+    if (ION.busy) kPlateRich(c, tr('⏩ 時間快轉中', '⏩ Fast-forward'), 385, 92, 22, '#ffe066', 'center');
+  }
+
+  /* 放大窗裡的球：立體球＋22px 元素符號 */
+  function ionBall(c, el, x, y, r, opt) {
+    const o = opt || {};
+    kAtom(c, el, x, y, r, { label: false, alpha: o.alpha });
+    if (o.label === false) return;
+    c.save(); if (o.alpha !== undefined) c.globalAlpha *= o.alpha;
+    c.fillStyle = '#0b1a15'; c.font = 'bold 22px "JetBrains Mono", "Noto Sans TC"';
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(el, x, y + 1);
+    c.restore(); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  }
+  /* 「2+」角標貼在球的右上角；在放大窗右半邊時改貼左上角，才不會被圓框切掉 */
+  function ionBadgeSide(x) { return x > IO.MAG.x + 70 ? -1 : 1; }
+  function ionCharge(c, x, y, a) {
+    const bx = x + ionBadgeSide(x) * 26;
+    c.save(); c.globalAlpha *= (a === undefined ? 1 : a);
+    c.fillStyle = 'rgba(11,26,21,0.85)'; e_rr(c, bx - 17, y - 34, 34, 24, 6); c.fill();
+    c.strokeStyle = 'rgba(255,128,64,0.6)'; c.lineWidth = 1.2; e_rr(c, bx - 17, y - 34, 34, 24, 6); c.stroke();
+    c.fillStyle = '#ff8040'; c.font = 'bold 22px "JetBrains Mono", "Noto Sans TC"'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.fillText('2+', bx, y - 15);
+    c.restore(); c.textAlign = 'left';
   }
   function ionMicro(c, t, f) {
-    const M = IO.MAG, E = IO_METAL[ION.m];
+    const M = IO.MAG, E = IO_METAL[ION.m], R = IO.AR;
     c.save();
-    c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2);
-    c.fillStyle = '#0b1a15'; c.fill();
-    c.save(); c.clip();
-    c.fillStyle = ionSolution(f); c.fillRect(M.x - M.r, M.y - M.r, M.r * 2, M.r * 2);
-    /* 金屬晶格 */
-    c.fillStyle = 'rgba(160,170,178,0.18)'; c.fillRect(M.x - M.r, M.y - M.r, IO.COLS[2] + 17 - (M.x - M.r), M.r * 2);
-    /* 圓圈邊緣只露出一角的原子，不寫元素符號（寫了也被切掉，第十定律 10.4） */
+    /* 放大鏡外框陰影 */
+    c.save(); e_glow(c, 'rgba(6,16,12,0.7)', 26); c.fillStyle = '#0b1a15'; c.beginPath(); c.arc(M.x, M.y + 4, M.r + 10, 0, Math.PI * 2); c.fill(); e_noglow(c); c.restore();
+    c.save(); c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.clip();
+    c.fillStyle = '#0b1a15'; c.fillRect(M.x - M.r, M.y - M.r, M.r * 2, M.r * 2);
+    /* 溶液：靠近金屬表面的地方先變淡 */
+    const sg = c.createLinearGradient(IO.SLOT, 0, M.x + M.r, 0);
+    sg.addColorStop(0, ionSolution(ionDeplete(f, 0))); sg.addColorStop(1, ionSolution(ionDeplete(f, 60)));
+    c.fillStyle = sg; c.fillRect(M.x - M.r, M.y - M.r, M.r * 2, M.r * 2);
+    /* 金屬晶格：後面一層（暗、偏移）＋前面一層 */
+    const mg = c.createLinearGradient(M.x - M.r, 0, IO.COLS[2] + R, 0);
+    mg.addColorStop(0, 'rgba(120,132,140,0.35)'); mg.addColorStop(1, 'rgba(160,172,180,0.18)');
+    c.fillStyle = mg; c.fillRect(M.x - M.r, M.y - M.r, IO.COLS[2] + R - (M.x - M.r), M.r * 2);
+    ION.lat.forEach(a => { if (a.ci < 2) kAtom(c, E.el, a.x + 21, a.y - 21, R * 0.9, { label: false, alpha: 0.35 }); });
     ION.lat.forEach(a => {
       if (a.gone) return;
       const d = Math.hypot(a.x - M.x, a.y - M.y);
-      if (d > M.r + 16) return;
-      kAtom(c, E.el, a.x, a.y, 16, { label: d < M.r - 14 });
+      if (d > M.r + R) return;
+      ionBall(c, E.el, a.x, a.y, R, { label: d < M.r - R - 4 });
+      if (a.ox !== null) {
+        /* 失去電子：橘色光環＋「2+」出現 */
+        const p = kClamp((t - a.ox) / 0.9, 0, 1);
+        c.strokeStyle = `rgba(255,128,64,${(0.4 + 0.5 * p).toFixed(3)})`; c.lineWidth = 3; c.beginPath(); c.arc(a.x, a.y, R + 3 + 2 * Math.sin(t * 8), 0, Math.PI * 2); c.stroke();
+        if (p > 0.6) ionCharge(c, a.x, a.y, (p - 0.6) / 0.4);
+      }
     });
-    ION.deps.forEach(d => { kAtom(c, 'Cu', d.x, d.y, 16); c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ffb070', d.x, d.y, 18, 0.18 + 0.08 * Math.sin(t * 3 + d.y)); c.restore(); });
+    /* 表面堆起來的銅原子 */
+    ION.deps.forEach(d => {
+      ionBall(c, 'Cu', d.x, d.y, R);
+      const age = t - d.t0;
+      if (age < 1.2) { c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ffb070', d.x, d.y, 30, 0.5 * (1 - age / 1.2)); c.restore(); }
+    });
     /* 溶液裡的離子：Cu²⁺ 與剛游出來的 M²⁺ */
-    const charge = (x, y) => { c.fillStyle = 'rgba(11,26,21,0.8)'; e_rr(c, x + 8, y - 25, 24, 16, 5); c.fill(); e_txt(c, '2+', x + 20, y - 12, '#ff8040', 14, 'center'); };
-    ION.ions.forEach(s => { kAtom(c, 'Cu', s.x, s.y, 15); charge(s.x, s.y); });
-    ION.free.forEach(s => { kAtom(c, E.el, s.x, s.y, 15); charge(s.x, s.y); });
-    /* 電子：從金屬原子沿著金屬跑到 Cu²⁺ */
+    ION.ions.forEach(s => { ionBall(c, 'Cu', s.x, s.y, R); ionCharge(c, s.x, s.y); });
+    ION.free.forEach(s => { ionBall(c, E.el, s.x, s.y, R); ionCharge(c, s.x, s.y); });
+    /* 電子：沿弧線從金屬原子跳到 Cu²⁺ */
     ION.elec.forEach(e => {
-      const p = kClamp((t - e.t0) / 1.0, 0, 1); if (p <= 0) return;
-      const pts = [[e.sx, e.sy], [e.via, e.sy], [e.via, e.ty], [e.tx, e.ty]];
-      const seg = p * 3, i = Math.min(2, Math.floor(seg)), q = seg - i;
-      const x = kLerp(pts[i][0], pts[i + 1][0], q), y = kLerp(pts[i][1], pts[i + 1][1], q);
-      if (p < 1) { e_glow(c, '#4dd2ff', 14); c.fillStyle = '#4dd2ff'; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill(); e_noglow(c); }
+      const p = kClamp((t - e.t0) / 0.95, 0, 1); if (p <= 0 || p >= 1) return;
+      /* 弧線往溶液那一側鼓出去，看得清楚電子是「跳」過去的 */
+      const mx = Math.max(e.sx, e.tx) + 58, my = (e.sy + e.ty) / 2 - 18;
+      const at = q => { const u = 1 - q; return [u * u * e.sx + 2 * u * q * mx + q * q * e.tx, u * u * e.sy + 2 * u * q * my + q * q * e.ty]; };
+      const pe = kEase(p);
+      for (let i = 4; i >= 1; i--) { const [x, y] = at(Math.max(0, pe - i * 0.04)); c.fillStyle = `rgba(77,210,255,${(0.35 - i * 0.07).toFixed(3)})`; c.beginPath(); c.arc(x, y, 6 - i * 0.8, 0, Math.PI * 2); c.fill(); }
+      const [x, y] = at(pe);
+      e_glow(c, '#4dd2ff', 16); c.fillStyle = '#4dd2ff'; c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fill(); e_noglow(c);
+      c.fillStyle = '#e8fbff'; c.beginPath(); c.arc(x - 2, y - 2, 2.2, 0, Math.PI * 2); c.fill();
     });
+    /* 鏡片：邊緣暗角＋左上反光 */
+    const vg = c.createRadialGradient(M.x, M.y, M.r * 0.7, M.x, M.y, M.r);
+    vg.addColorStop(0, 'rgba(6,16,12,0)'); vg.addColorStop(1, 'rgba(6,16,12,0.45)');
+    c.fillStyle = vg; c.fillRect(M.x - M.r, M.y - M.r, M.r * 2, M.r * 2);
+    c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 10; c.lineCap = 'round';
+    c.beginPath(); c.arc(M.x, M.y, M.r - 18, Math.PI * 1.08, Math.PI * 1.38); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 5;
+    c.beginPath(); c.arc(M.x, M.y, M.r - 34, Math.PI * 1.12, Math.PI * 1.24); c.stroke();
     c.restore();
-    c.strokeStyle = '#f6f3ea'; c.lineWidth = 4; c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.stroke();
+    /* 金屬鏡框（有厚度：外圈亮、內圈暗） */
+    const rg = c.createLinearGradient(M.x - M.r, M.y - M.r, M.x + M.r, M.y + M.r);
+    rg.addColorStop(0, '#f2f5f3'); rg.addColorStop(0.35, '#a9b4b1'); rg.addColorStop(0.65, '#5e6a68'); rg.addColorStop(1, '#2f3a38');
+    c.strokeStyle = rg; c.lineWidth = 12; c.beginPath(); c.arc(M.x, M.y, M.r + 5, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = 'rgba(6,16,12,0.55)'; c.lineWidth = 2; c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1.5; c.beginPath(); c.arc(M.x, M.y, M.r + 11, Math.PI * 1.05, Math.PI * 1.6); c.stroke();
     c.restore();
-    kPlateRich(c, tr(`放大：${E.name[0]}表面`, `Zoom: ${E.name[1]} surface`), M.x - M.r + 10, 40, 18, '#ffe066', 'left');
-    kPlateRich(c, tr('溶液', 'Solution'), M.x + M.r - 20, 40, 18, '#f6f3ea', 'right');
+    kPlateRich(c, tr(`放大：${E.name[0]}表面`, `Zoom: ${E.name[1]} surface`), M.x - 40, 28, 22, '#ffe066', 'center');
+    kPlateRich(c, tr('溶液', 'Solution'), 948, 212, 22, '#f6f3ea', 'right');
+    kPlateRich(c, tr('金屬', 'Metal'), 452, 212, 22, '#cfdad5', 'right');
   }
   function ionLegend(c) {
-    const y = 482, M = ION.m === 'Zn' ? 'Zn' : 'Fe';
-    e_glow(c, '#4dd2ff', 10); c.fillStyle = '#4dd2ff'; c.beginPath(); c.arc(446, y - 6, 7, 0, Math.PI * 2); c.fill(); e_noglow(c);
-    const w = kRich(c, tr('電子 ', 'Electron '), 460, y, 18, '#4dd2ff', 'left');
-    kRich(c, 'e^-', 460 + w, y, 18, '#4dd2ff', 'left');
-    kRich(c, `${M} → ${M}^{2+} + 2e^-`, 588, y, 18, '#f6f3ea', 'left');
-    kRich(c, 'Cu^{2+} + 2e^- → Cu', 944, y, 18, '#ffe066', 'right');
-    kRich(c, tr('硫酸銅溶液', 'CuSO_4 solution'), IO.BX, y, 18, '#cfdad5', 'center');
+    const M = ION.m === 'Zn' ? 'Zn' : 'Fe', y1 = 444, y2 = 484, X = IO.BX;
+    kPlateRich(c, tr('硫酸銅溶液', 'CuSO_4 solution'), X, y1, 22, '#9fd4ff', 'center');
+    /* 電子圖例 */
+    const ew = kRichW(c, tr('電子 e^-', 'Electron e^-'), 22), ex = X - (ew + 26) / 2;
+    c.fillStyle = 'rgba(13, 32, 26, 0.86)'; e_rr(c, ex - 8, y2 - 23, ew + 42, 33, 7); c.fill();
+    e_glow(c, '#4dd2ff', 10); c.fillStyle = '#4dd2ff'; c.beginPath(); c.arc(ex + 8, y2 - 8, 7, 0, Math.PI * 2); c.fill(); e_noglow(c);
+    kRich(c, tr('電子 e^-', 'Electron e^-'), ex + 26, y2, 22, '#4dd2ff', 'left');
+    /* 半反應式 */
+    const L = 420;
+    const ox = `${M} → ${M}^{2+} + 2e^-`, rd = 'Cu^{2+} + 2e^- → Cu';
+    const ow = kRichW(c, ox, 22), rw = kRichW(c, rd, 22), fw = Math.max(ow, rw) + 18;
+    const n1 = tr('失去電子，被氧化', 'loses e^-: oxidized'), n2 = tr('得到電子，被還原', 'gains e^-: reduced');
+    const nw = Math.max(kRichW(c, n1, 22), kRichW(c, n2, 22));
+    c.fillStyle = 'rgba(13, 32, 26, 0.86)'; e_rr(c, L - 10, y1 - 26, fw + nw + 22, 76, 8); c.fill();
+    kRich(c, ox, L, y1, 22, '#f6f3ea', 'left'); kRich(c, n1, L + fw, y1, 22, '#ff8040', 'left');
+    kRich(c, rd, L, y2 - 2, 22, '#ffe066', 'left'); kRich(c, n2, L + fw, y2 - 2, 22, '#33cc99', 'left');
   }
   function ionHTML() {
     const st = document.getElementById('ion-status'); if (!st) return;
@@ -3054,7 +3311,7 @@
     const ox = `<span class="math-text">${E} &rarr; ${E}<sup>2+</sup> + 2e<sup>-</sup></span>`, rd = '<span class="math-text">Cu<sup>2+</sup> + 2e<sup>-</sup> &rarr; Cu</span>';
     document.getElementById('ion-go').disabled = ION.t0 !== null;
     if (ION.t0 === null) { st.innerHTML = tr(`把${Zn ? '鋅片' : '鐵釘'}放進藍色的硫酸銅溶液，按「▶ 放入溶液」。右邊的圓圈會放大到原子的世界。`, `Put the ${Zn ? 'zinc strip' : 'iron nail'} into the blue copper sulfate solution — press “▶ Put it in”. The circle on the right zooms into the world of atoms.`); return; }
-    const n = ION.ev * 2;
+    const n = ION.ne;
     if (!ION.done) { st.innerHTML = tr(`電子從${E}原子跑到 Cu<sup>2+</sup>……已經轉移了 <b>${n}</b> 個電子。`, `Electrons hop from ${E} atoms to Cu<sup>2+</sup>… <b>${n}</b> electrons transferred so far.`); return; }
     st.innerHTML = tr(
       `${Zn ? '鋅片' : '鐵釘'}表面長出<b>紅棕色的銅</b>，藍色慢慢變淡${Zn ? '' : '、帶一點淺綠色'}。<br>${ox}：<b>失去電子，被氧化</b>（還原劑）　${rd}：<b>得到電子，被還原</b>（氧化劑）<br><span style="color: var(--chalk-muted); font-size: 18px;">溶液裡的硫酸根離子 SO<sub>4</sub><sup>2-</sup> 沒有參與反應，圖中省略。</span>`,
