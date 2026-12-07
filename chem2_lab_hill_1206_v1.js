@@ -80,7 +80,7 @@
   const NAME = { low0: ['低溫・沒催化劑', 'Low T, no catalyst'], low1: ['低溫・有催化劑', 'Low T, catalyst'], high0: ['高溫・沒催化劑', 'High T, no catalyst'], high1: ['高溫・有催化劑', 'High T, catalyst'] };
 
   C3Lab.make({
-    key: 'hill', tab: 'tab1',
+    key: 'hill', tab: 'tab2',
     titleZh: '⛰️ 實驗台：20 顆分子翻山', titleEn: '⛰️ Lab Bench: 20 Molecules Over the Hill',
     subZh: '山頂的高度就是活化能。選溫度、決定要不要加催化劑，按「出發」，看 20 顆分子有幾顆翻得過去。四種組合都試試看！',
     subEn: 'The height of the hill is the activation energy. Choose the temperature and whether to add a catalyst, press Go, and count how many of the 20 molecules make it over. Try all four combinations!',

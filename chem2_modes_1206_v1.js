@@ -143,12 +143,13 @@
 
   /* ── 動手做實驗台：進入該主分頁才啟動，離開就停止 ── */
   const LAB_OF = {
-    tab1: ['hill'],
+    tab2: ['hill'],
     tab3: ['race'],
     tab4: ['h2o2']
   };
-  /* 每個主分頁最多一座實驗台，整個分頁都顯示。 */
-  const LAB_SUB = {};
+  /* 先教再玩（2026-12-07 老師指定）：翻山實驗台有「加催化劑」，所以放在催化劑原理分頁、只在「低山路」子頁（教完催化劑之後）顯示；
+     雙氧水實驗台包含過濾、烘乾、秤重、再用，所以只在「過濾秤重再用」子頁（兩個子頁都教完）顯示。 */
+  const LAB_SUB = { hill: ['tab2', 'path'], race: ['tab3', 'race'], h2o2: ['tab4', 'reuse'] };
   function applyLabVis() {
     Object.keys(LAB_SUB).forEach(k => {
       const d = document.getElementById('lab-' + k); if (!d) return;
