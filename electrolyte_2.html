@@ -1074,6 +1074,7 @@
 
     </div>
 
+    <script src="assets/chem_dropper_1207_v1.js?v=20261207-a"></script>
     <script>
         // ==============================================
         // 🌟 雙語切換引擎 (預設繁中絕對防禦)
@@ -2093,26 +2094,12 @@
     if (ph.k === 'go' || ph.k === 'back') {
       const q = kEase(ph.q), a = ph.k === 'go' ? restTip : overTip, b = ph.k === 'go' ? overTip : restTip;
       tip = { x: kLerp(a.x, b.x, q), y: kLerp(a.y, b.y, q) + lift.y * Math.sin(Math.PI * q) * 0.9 };
-      fill = ph.k === 'go' ? 1 : 0;
-    } else if (ph.k === 'drip') { tip = overTip; squeeze = 0.5 + 0.5 * Math.sin(ph.q * Math.PI * 6 - Math.PI / 2); fill = 1 - ph.q; }
-    c.save(); c.translate(tip.x, tip.y);
-    /* 玻璃管：下端尖口在 (0,0) */
-    c.fillStyle = 'rgba(200,235,250,0.2)'; c.beginPath(); c.moveTo(-2, 0); c.lineTo(-6, -22); c.lineTo(-6, -70); c.lineTo(6, -70); c.lineTo(6, -22); c.lineTo(2, 0); c.closePath(); c.fill();
-    if (fill > 0.02) { c.fillStyle = 'rgba(160,215,255,0.55)'; const top = kLerp(-22, -62, fill); c.beginPath(); c.moveTo(-2, 0); c.lineTo(-5.5, -22); c.lineTo(-5.5, top); c.lineTo(5.5, top); c.lineTo(5.5, -22); c.lineTo(2, 0); c.closePath(); c.fill(); }
-    c.strokeStyle = 'rgba(230,245,255,0.85)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-2, 0); c.lineTo(-6, -22); c.lineTo(-6, -70); c.moveTo(2, 0); c.lineTo(6, -22); c.lineTo(6, -70); c.stroke();
-    /* 橡皮頭：擠壓時變扁 */
-    const bw = 11 - 3.5 * squeeze, bh = 24 - 5 * squeeze;
-    c.fillStyle = '#b8322a'; c.beginPath(); c.ellipse(0, -70 - bh / 2, bw, bh / 2, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = 'rgba(255,255,255,0.18)'; c.beginPath(); c.ellipse(-4, -74 - bh / 2, 3, bh / 4, 0, 0, Math.PI * 2); c.fill();
-    c.restore();
-    /* 液滴垂直落下到液面 */
-    if (ph.k === 'drip') {
-      const lv = kLerp(AC.TB - 8, AC.TB - 130, ACS.acid);
-      for (let i = 0; i < 3; i++) {
-        const k = (t * 1.4 + i / 3) % 1, y = kLerp(tip.y + 4, lv, k * k);
-        c.fillStyle = 'rgba(160,215,255,0.9)'; c.beginPath(); c.arc(tip.x, y, 3.2, 0, Math.PI * 2); c.fill();
-      }
-    }
+      fill = ph.k === 'go' ? 1 : 0.15;
+    } else if (ph.k === 'drip') { tip = overTip; fill = 1 - 0.85 * ph.q; }
+    /* 擠一下掉一滴：每次滴 4 滴，液滴從尖口長出 → 垂直落到液面 → 漣漪 */
+    const dq = ph.k === 'drip' ? (ph.q * 4) % 1 : -1;
+    if (ph.k === 'drip') { squeeze = ChemDropper.squeezeAt(dq); ChemDropper.drip(c, { x: tip.x, tipY: tip.y, surfY: kLerp(AC.TB - 8, AC.TB - 130, ACS.acid), q: dq, col: 'rgba(170,220,255,0.92)', r: 3.8 }); }
+    ChemDropper.draw(c, { x: tip.x, y: tip.y, len: 30, hw: 6, fill: fill * 0.8, squeeze, col: 'rgba(160,215,255,0.55)' });
   }
   function acDraw() {
     const cv = document.getElementById('acidCanvas'); if (!cv) return;

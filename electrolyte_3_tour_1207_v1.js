@@ -13,7 +13,7 @@
         steps: [
           { zh: '目標：配 1 L、1 M 的食鹽水。第一步：秤 58.5 g 食鹽（1 mol）放進燒杯', en: 'Goal: 1 L of 1 M salt water. Step 1: weigh 58.5 g of salt (1 mol) into a beaker', act: () => triggerConcept('solute'), wait: 5, scroll: '#prepCanvas' },
           { zh: '第二步：加少量水，用玻璃棒攪拌到完全溶解', en: 'Step 2: add a little water and stir with a glass rod until it all dissolves', act: () => triggerConcept('stir'), wait: 5.5, scroll: '#prepCanvas' },
-          { zh: '第三步：沿玻璃棒倒進 1 L 容量瓶、洗燒杯，再加水，最後用滴管加到刻度線', en: 'Step 3: pour into a 1 L flask along a rod, rinse the beaker, add water, then use a dropper up to the mark', act: () => triggerConcept('water'), wait: 8, scroll: '#prepCanvas' },
+          { zh: '第三步：沿玻璃棒倒進 1 L 容量瓶、洗燒杯，再加水，最後用滴管加到刻度線', en: 'Step 3: pour into a 1 L flask along a rod, rinse the beaker, add water, then use a dropper up to the mark', act: () => triggerConcept('water'), wait: 9.5, scroll: '#prepCanvas' },
           { zh: '錯誤示範：直接把 1 L 的水倒進食鹽裡，總體積會超過 1 L', en: 'Wrong way: pouring 1 L of water onto the salt gives more than 1 L in total', act: () => { if (!PRS.wrong) prWrong(); }, wait: 6, scroll: '#prepCanvas' },
           { zh: '所以關鍵是「最後的總體積剛好 1 L」', en: 'So the key is: the final total volume is exactly 1 L', act: () => { if (PRS.wrong) prWrong(); }, wait: 4, scroll: '#prepCanvas' }
         ]
