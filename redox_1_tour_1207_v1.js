@@ -96,6 +96,7 @@
         ]
       }
     },
+    hold: /^(animate|v5Loop$)/,
     resetAll: () => { balReset(); labAllReset(); if (TUBE.mode !== 'mix') tubeMode('mix'); timePick(0); }
   };
 })();

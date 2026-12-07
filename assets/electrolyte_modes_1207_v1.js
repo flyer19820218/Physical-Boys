@@ -10,7 +10,8 @@
        tabFn: 'openTab',                      // 頁面切換分頁的全域函式名稱
        current: () => '分頁 id',              // 目前分頁
        tabs: { 分頁id: { reset: fn, steps: [ { zh, en, act, wait, until, again, scroll } ] } },
-       resetAll: fn                           // 切回學生操作時，全部還原
+       resetAll: fn,                          // 切回學生操作時，全部還原
+       hold: /^(animate|v5Loop)/              // （選填）暫停時整個停住的 rAF 迴圈名稱，預設 /^animate/
      }
      step.act()   進到這一步時執行（按實驗台的按鈕）
      step.wait    這一步至少停幾秒（預設 2）
@@ -31,8 +32,9 @@
   const vNow = () => (paused ? pauseAt : rawNow()) - pausedTotal;
   try { if (typeof kNow === 'function') kNow = function () { return vNow() / 1000; }; } catch (e) { /* 沒有 kNow 就只凍舊引擎 */ }
   const held = new Set();
+  const HOLD = CFG.hold || /^animate/;   /* 暫停時要整個停住的逐格迴圈（函式名稱）；實驗台式新畫布的 v5Loop 可用 CFG.hold 加進來 */
   window.requestAnimationFrame = function (cb) {
-    if (paused && cb && /^animate/.test(cb.name || '')) { held.add(cb); return 0; }
+    if (paused && cb && HOLD.test(cb.name || '')) { held.add(cb); return 0; }
     return rawRAF(cb);
   };
   function setPaused(p) {
