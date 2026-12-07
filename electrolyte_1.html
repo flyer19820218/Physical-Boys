@@ -2783,13 +2783,14 @@
     DSS.groups = []; DSS.ions = []; DSS.bubbles = []; DSS.t0 = kNow();
     const cx = (DS.EN + DS.EP) / 2, r = Math.random;
     if (type === 'glucose') for (let i = 0; i < 9; i++) DSS.groups.push({ k: 'hex', x: cx + (r() - 0.5) * 260, y: 40 + r() * 60, vx: (r() - 0.5) * 0.6, vy: 2.5 + r() });
-    else if (type === 'nacl') {
-      const lat = [];
-      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) lat.push({ ox: (col - 1.5) * 36, oy: (row - 1.5) * 36, na: (row + col) % 2 === 0, out: Math.max(Math.abs(col - 1.5), Math.abs(row - 1.5)) + r() * 0.3 });
+    else if (type === 'nacl' || type === 'naoh') {
+      /* 食鹽、氫氧化鈉都是離子晶體：陽離子、陰離子交錯排成格子，掉進水裡才從外圍一顆顆拆開 */
+      const an = type === 'nacl' ? 'Cl' : 'OH', sp = type === 'nacl' ? 36 : 38, lat = [];
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) lat.push({ ox: (col - 1.5) * sp, oy: (row - 1.5) * sp, na: (row + col) % 2 === 0, an, out: Math.max(Math.abs(col - 1.5), Math.abs(row - 1.5)) + r() * 0.3 });
       lat.sort((a, b) => b.out - a.out);
-      DSS.groups.push({ k: 'crystal', x: cx, y: 30, vy: 3, lat, rel: 0, next: 0 });
-    } else if (type === 'hcl' || type === 'naoh') {
-      for (let i = 0; i < 8; i++) DSS.groups.push({ k: type, x: cx + (r() - 0.5) * 280, y: 30 + r() * 70, vx: (r() - 0.5) * 0.6, vy: 2.5 + r() });
+      DSS.groups.push({ k: 'crystal', x: cx, y: 150, vy: 3, lat, rel: 0, next: 0 });
+    } else if (type === 'hcl') {
+      for (let i = 0; i < 8; i++) DSS.groups.push({ k: type, x: cx + (r() - 0.5) * 280, y: 110 + r() * 60, vx: (r() - 0.5) * 0.6, vy: 2.5 + r() });
     }
     DS_UI_KEY = ''; dsUI();
   }
@@ -2803,7 +2804,7 @@
         g.next -= dt;
         if (g.next <= 0 && g.rel < g.lat.length) {
           const a = g.lat[g.rel++];
-          dsAddIon(g.x + a.ox, g.y + a.oy, a.na ? 'Na' : 'Cl', a.na ? 'Na' : 'Cl', a.na ? 1 : -1, 17);
+          dsAddIon(g.x + a.ox, g.y + a.oy, a.na ? 'Na' : a.an, a.na ? 'Na' : a.an, a.na ? 1 : -1, a.na || a.an === 'Cl' ? 17 : 18);
           g.next = 0.16;
         }
         if (g.rel >= g.lat.length) DSS.groups.splice(i, 1);
@@ -2815,7 +2816,7 @@
         g.x = kClamp(g.x, DS.EN + 40, DS.EP - 40); if (g.y > DS.LQ + 40) g.y = kClamp(g.y, DS.LQ + 40, DS.B - 30);
         continue;
       }
-      /* HCl／NaOH：一進水就拆成兩個離子 */
+      /* HCl 是分子：一進水就解離成 H⁺ 和 Cl⁻ */
       g.x += g.vx * k; g.y += g.vy * k;
       if (g.y > DS.LQ + 22) {
         if (g.k === 'hcl') { dsAddIon(g.x - 14, g.y, 'H', 'H', 1, 12); dsAddIon(g.x + 16, g.y, 'Cl', 'Cl', -1, 17); }
@@ -2882,7 +2883,10 @@
     /* 分子與離子 */
     DSS.groups.forEach(g => {
       if (g.k === 'hex') dsHex(c, g.x, g.y, 22);
-      else if (g.k === 'crystal') g.lat.slice(g.rel).forEach(a => elIon(c, g.x + a.ox, g.y + a.oy, 17, a.na ? 'Na' : 'Cl', a.na ? 'Na' : 'Cl', a.na ? 1 : -1));
+      else if (g.k === 'crystal') {
+        g.lat.slice(g.rel).forEach(a => elIon(c, g.x + a.ox, g.y + a.oy, a.na || a.an === 'Cl' ? 17 : 18, a.na ? 'Na' : a.an, a.na ? 'Na' : a.an, a.na ? 1 : -1));
+        if (g.rel === 0) e_label(c, tr('離子晶體', 'Ionic crystal'), g.x + 78, g.y, '#ffe066', 18, 'left', true, 130);
+      }
       else if (g.k === 'hcl') { e_ball(c, g.x - 12, g.y, 12, ION_COL.H); e_ball(c, g.x + 12, g.y, 17, ION_COL.Cl); dsLab(c, g.x - 12, g.y, 'H', 12); dsLab(c, g.x + 12, g.y, 'Cl', 17); }
       else { e_ball(c, g.x - 14, g.y, 17, ION_COL.Na); e_ball(c, g.x + 14, g.y, 18, ION_COL.OH); dsLab(c, g.x - 14, g.y, 'Na', 17); dsLab(c, g.x + 14, g.y, 'OH', 18); }
     });
@@ -2920,8 +2924,8 @@
   const DS_TXT = {
     glucose: ['<b>葡萄糖</b>：分子完整地漂在水裡，<b>不帶電</b>，沒有東西能搬運電荷，燈泡不亮。', '<b>Glucose</b>: whole molecules drift in the water, <b>uncharged</b> — nothing carries charge, so the bulb stays dark.'],
     nacl: ['<b>食鹽</b>：晶體從外圍一顆顆拆開，解離成 <span class="math-text">Na<sup>+</sup></span> 和 <span class="math-text">Cl<sup>−</sup></span>。陽離子游向負極、陰離子游向正極，燈泡亮了。', '<b>Salt</b>: the crystal comes apart ion by ion into <span class="math-text">Na<sup>+</sup></span> and <span class="math-text">Cl<sup>−</sup></span>. Cations drift to −, anions to +, and the bulb lights.'],
-    hcl: ['<b>鹽酸</b>：<span class="math-text">HCl</span> 一進水就解離成 <span class="math-text">H<sup>+</sup></span> 和 <span class="math-text">Cl<sup>−</sup></span>。', '<b>Hydrochloric acid</b>: <span class="math-text">HCl</span> dissociates into <span class="math-text">H<sup>+</sup></span> and <span class="math-text">Cl<sup>−</sup></span> as soon as it enters water.'],
-    naoh: ['<b>氫氧化鈉</b>：解離成 <span class="math-text">Na<sup>+</sup></span> 和 <span class="math-text">OH<sup>−</sup></span>。', '<b>Sodium hydroxide</b>: dissociates into <span class="math-text">Na<sup>+</sup></span> and <span class="math-text">OH<sup>−</sup></span>.']
+    hcl: ['<b>鹽酸</b>：氯化氫是<b>分子</b>，<span class="math-text">HCl</span> 一進水就解離成 <span class="math-text">H<sup>+</sup></span> 和 <span class="math-text">Cl<sup>−</sup></span>。', '<b>Hydrochloric acid</b>: <span class="math-text">HCl</span> dissociates into <span class="math-text">H<sup>+</sup></span> and <span class="math-text">Cl<sup>−</sup></span> as soon as it enters water.'],
+    naoh: ['<b>氫氧化鈉</b>：和食鹽一樣是<b>離子晶體</b>，掉進水裡從外圍一顆顆拆開，解離成 <span class="math-text">Na<sup>+</sup></span> 和 <span class="math-text">OH<sup>−</sup></span>。', '<b>Sodium hydroxide</b>: like salt, an <b>ionic crystal</b>; in water it comes apart ion by ion into <span class="math-text">Na<sup>+</sup></span> and <span class="math-text">OH<sup>−</sup></span>.']
   };
   let DS_UI_KEY = '';
   function dsUI() {
@@ -2966,7 +2970,7 @@
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const k in K_BG) delete K_BG[k]; v5Redraw(); });
   });
     </script>
-<script src="electrolyte_1_tour_1207_v1.js?v=20261207-a"></script>
+<script src="electrolyte_1_tour_1207_v1.js?v=20261207-b"></script>
 <script src="assets/electrolyte_modes_1207_v1.js?v=20261207-a"></script>
 <script defer src="assets/biology/lesson_quiz_static_1026_v1.js?v=20261029-opt"></script>
 <script defer src="assets/quiz/quiz_electrolyte_1_1028_v1.js?v=20261207-q3"></script>

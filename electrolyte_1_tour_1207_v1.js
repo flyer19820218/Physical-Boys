@@ -45,9 +45,9 @@
 
   /* 解離微觀實驗室 */
   const MI = [['glucose', '葡萄糖：溶在水裡還是一個個分子，不導電', 'Glucose: stays as molecules in water — no current'],
-              ['nacl', '食鹽：解離成 Na⁺ 和 Cl⁻，燈泡亮', 'Salt: splits into Na⁺ and Cl⁻ — the bulb lights'],
-              ['hcl', '氯化氫：解離成 H⁺ 和 Cl⁻', 'HCl: splits into H⁺ and Cl⁻'],
-              ['naoh', '氫氧化鈉：解離成 Na⁺ 和 OH⁻', 'NaOH: splits into Na⁺ and OH⁻']];
+              ['nacl', '食鹽是離子晶體：從外圍一顆顆拆開成 Na⁺ 和 Cl⁻，燈泡亮', 'Salt is an ionic crystal: it comes apart into Na⁺ and Cl⁻ — the bulb lights'],
+              ['hcl', '氯化氫是分子：一進水就解離成 H⁺ 和 Cl⁻', 'HCl is a molecule: in water it splits into H⁺ and Cl⁻'],
+              ['naoh', '氫氧化鈉也是離子晶體：拆開成 Na⁺ 和 OH⁻', 'NaOH is an ionic crystal too: it comes apart into Na⁺ and OH⁻']];
 
   window.EL_TOUR = {
     tabFn: 'openTab',
