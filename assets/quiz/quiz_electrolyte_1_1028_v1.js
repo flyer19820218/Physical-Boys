@@ -14,7 +14,7 @@ LQ.addStatic('electrolyte_1',{
    P(`誰會在水裡拆成離子？`,`Which breaks into ions in water?`)),
   Q(P(`電路接通、燈泡發亮時，電極上為什麼會冒出氣泡？`,`The bulb is lit and bubbles rise at the electrodes. Why?`),
    [P(`溶質直接變成氣體了`,`The solute turns into gas`),P(`電極被酸溶液溶解了`,`The electrodes dissolve in acid`),P(`電極上發生化學反應`,`A reaction at the electrodes`),P(`空氣被電流加熱釋出`,`Air is heated out by the current`)],2,
-   P(`電解質水溶液導電時，電極上會發生化學反應（電解）而產生氣體，負極通常是氫氣。`,`When an electrolyte solution conducts, a chemical reaction (electrolysis) at the electrodes gives off gas; the negative electrode usually gives hydrogen.`),
+   P(`電解質水溶液導電時，電極上會發生化學反應（電解）而產生氣體；稀食鹽水、氫氧化鈉水溶液是水被電解，負極氫氣、正極氧氣。`,`When an electrolyte solution conducts, a chemical reaction (electrolysis) at the electrodes gives off gas; the negative electrode usually gives hydrogen.`),
    P(`氣泡是新產生的氣體。`,`The bubbles are a newly formed gas.`)),
   Q(P(`下列哪一種水溶液幾乎不導電、燈泡不亮？`,`Which solution hardly conducts and leaves the bulb dark?`),
    [P(`稀鹽酸溶液`,`Dilute HCl acid`),P(`氫氧化鈉溶液`,`Sodium hydroxide`),P(`硝酸鉀溶液`,`Potassium nitrate`),P(`酒精水溶液`,`Alcohol solution`)],3,
@@ -46,7 +46,7 @@ LQ.addStatic('electrolyte_1',{
    P(`只有導電度實驗能分辨：能導電的才是電解質。`,`Only a conductivity test can tell: those that conduct are electrolytes.`),
    P(`看起來一樣就不能靠眼睛。`,`They look the same, so eyes cannot tell.`))],
  '#arrhenius':[
-  Q(P(`阿瑞尼斯的解離說認為，電解質溶在水裡會怎樣？`,`According to Arrhenius, what do electrolytes do in water?`),
+  Q(P(`阿瑞尼斯的電離說認為，電解質溶在水裡會怎樣？`,`According to Arrhenius, what do electrolytes do in water?`),
    [P(`拆成帶電的離子`,`Split into charged ions`),P(`變成不帶電的原子`,`Become neutral atoms`),P(`完全分解成氣體`,`Break fully into gases`),P(`聚成更大的分子`,`Join into bigger molecules`)],0,
    P(`1884 年阿瑞尼斯提出電解質溶於水會解離成離子，水溶液靠離子移動導電。`,`In 1884 Arrhenius proposed that electrolytes dissociate into ions, and the solution conducts by ion movement.`),
    P(`導電要有帶電粒子。`,`Conduction needs charged particles.`)),
@@ -102,7 +102,7 @@ LQ.addStatic('electrolyte_1',{
    P(`看水電解反應式的係數。`,`Check the coefficients of the water electrolysis.`)),
   Q(P(`氫氧化鈉水溶液導電時，負極與正極冒出的氣體各是什麼？`,`When NaOH solution conducts, which gas forms at each electrode?`),
    [P(`負極氧氣，正極氫氣`,`O₂ at −, H₂ at +`),P(`負極氫氣，正極氧氣`,`H₂ at −, O₂ at +`),P(`負極氯氣，正極氫氣`,`Cl₂ at −, H₂ at +`),P(`負極氮氣，正極氧氣`,`N₂ at −, O₂ at +`)],1,
-   P(`氫氧化鈉水溶液中是水被電解：負極產生氫氣（H₂），正極產生氧氣（O₂）。（食鹽水、鹽酸的正極則是氯氣。）`,`In NaOH solution water is electrolyzed: H₂ at the negative, O₂ at the positive. (Salt water and HCl give chlorine at the positive.)`),
+   P(`氫氧化鈉水溶液中是水被電解：負極產生氫氣（H₂），正極產生氧氣（O₂）。（稀食鹽水也一樣；濃食鹽水的正極則是氯氣。）`,`In NaOH solution water is electrolyzed: H₂ at the negative, O₂ at the positive. (Dilute salt water is the same; concentrated brine gives chlorine at the positive.)`),
    P(`量多的氣體在負極。`,`The larger volume is at the negative.`))]
 });
 })();
