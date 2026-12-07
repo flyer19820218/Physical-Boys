@@ -49,9 +49,12 @@
       tab5: {
         reset: call('toggleChroma', 'reset'),
         steps: [
-          { zh: '先看原理：水向上推色素、濾紙向下拉住色素', en: 'Principle: water pushes pigments up, the paper holds them back', wait: 5, scroll: '.concept-box' },
-          { zh: '按下開始分析，水沿濾紙往上爬', en: 'Start the analysis: water creeps up the paper', act: () => { toggleChroma('reset'); toggleChroma('start'); }, wait: 4, until: ok(() => chromaProgress >= 100), scroll: '#chromaCanvas' },
-          { zh: '紅色色素爬得遠、綠色色素爬得近，黑墨水是混合物', en: 'Red pigment climbs far, green stays low — black ink is a mixture', wait: 6, scroll: '#chromaCanvas' }
+          { zh: '先看原理：色素溶在水裡隨水往上移動，濾紙會吸住色素；吸得越緊，跑得越慢', en: 'Principle: pigments dissolve and travel up with the water, while the paper holds them; the tighter the hold, the slower they move', wait: 5, scroll: '#tab5 .concept-box' },
+          { zh: '按下開始分析：水（移動相）靠毛細作用沿濾紙（固定相）往上滲', en: 'Start: water (mobile phase) creeps up the filter paper (stationary phase) by capillary action', act: () => { toggleChroma('reset'); toggleChroma('start'); }, wait: 4, until: ok(() => chromaProgress >= 20), scroll: '#chromaCanvas' },
+          { zh: '水經過墨水點，黑墨水分成黃、紅、藍三種色素，跑的快慢不同', en: 'As the water passes the ink dot, the black ink splits into yellow, red and blue pigments moving at different speeds', wait: 4, until: ok(() => chromaProgress >= 50), scroll: '#chromaCanvas' },
+          { zh: '放大看兩種力：水流把色素往上帶，濾紙纖維把色素吸住；黃色素很少被抓住，藍色素常被抓住', en: 'Zoom in on two forces: the flowing water carries pigments up and the fibers hold them; yellow is rarely caught, blue is caught often', wait: 4, until: ok(() => chromaProgress >= 85), scroll: '#chromaCanvas' },
+          { zh: '結果：被濾紙吸得越緊，跑得越慢；黃色素最遠、藍色素最近，黑墨水是混合物', en: 'Result: the tighter the paper holds a pigment, the slower it moves; yellow goes farthest, blue stays lowest — black ink is a mixture', wait: 3, until: ok(() => chromaProgress >= 100), scroll: '#chromaCanvas' },
+          { zh: '看結果說明：溶劑前緣與三種色素的位置', en: 'Read the results: the solvent front and the three pigments', wait: 6, scroll: '#tab5 .result-box' }
         ]
       }
     },
