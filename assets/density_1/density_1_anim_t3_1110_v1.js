@@ -136,7 +136,7 @@
   }
   function nail(dx, dy) {
     ctx.save(); ctx.translate(dx || 0, dy || 0);
-    ctx.fillStyle = STEEL; ctx.strokeStyle = C.white; ctx.lineWidth = 2;
+    ctx.fillStyle = STEEL; ctx.strokeStyle = C.white; ctx.lineWidth = 2; ctx.lineJoin = 'round';   // 圓角接頭：尖角斜接會讓描邊多凸出約 8 px，尖端看起來超過虛線
     ctx.beginPath(); ctx.moveTo(X0 + 8, NY - 6); ctx.lineTo(TIP - 46, NY - 6); ctx.lineTo(TIP, NY); ctx.lineTo(TIP - 46, NY + 6); ctx.lineTo(X0 + 8, NY + 6); ctx.closePath(); ctx.fill(); ctx.stroke();
     rrect(X0, NY - 17, 9, 34, 2); ctx.fill(); ctx.stroke();
     line(X0 + 40, NY - 2, TIP - 80, NY - 2, 'rgba(255,255,255,0.6)', 2);
@@ -190,7 +190,7 @@
           const BX = 250, STEP = 50, BY = 212;
           const inn = seg(tl, 2.0, 2.6);
           ctx.save(); ctx.globalAlpha = inn;
-          ctx.fillStyle = STEEL; ctx.strokeStyle = C.white; ctx.lineWidth = 2;
+          ctx.fillStyle = STEEL; ctx.strokeStyle = C.white; ctx.lineWidth = 2; ctx.lineJoin = 'round';
           ctx.beginPath(); ctx.moveTo(153, 142); ctx.lineTo(560, 142); ctx.lineTo(BX + 9 * STEP, 166); ctx.lineTo(560, 190); ctx.lineTo(153, 190); ctx.closePath(); ctx.fill(); ctx.stroke();
           line(180, 206, 820, 206, C.yel, 3);
           line(BX, 206, BX, 240, C.yel, 4); line(BX + 500, 206, BX + 500, 240, C.yel, 4);
