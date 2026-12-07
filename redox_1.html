@@ -3244,28 +3244,105 @@
      分頁三：試管排排站 —— 六支溶液依酸鹼排好，金屬／非金屬就分開了
      顏色沿用分頁二的比色卡：S 紅、P 與 C 黃紅、Zn 與 Cu 綠、Mg 藍紫
      ================================================================== */
-  const TUBE = { mode: 'mix', t0: -9, from: {}, last: 0 };
+  /* TUBE.busy：進場或排序／亂排動畫進行中為 true，播完變 false（老師講解劇本用）；TUBE.endT＝目前動畫預計結束的時間（labNow 秒） */
+  const TUBE = { mode: 'mix', t0: -9, from: {}, last: 0, busy: false, endT: -9, hole: null, moves: [], base: null, intro: -9 };
+  /* 廣用指示劑的顏色（'r,g,b'，給 ChemGlass.tube）；col 是標籤／色帶用的 hex；sed＝管底沉澱 */
   const TUBE_INFO = {
-    S: { col: '#e8413c', f: 'SO2', m: false }, P: { col: '#f5962a', f: 'P2O5', m: false }, C: { col: '#f5962a', f: 'CO2', m: false },
-    Zn: { col: '#3fb56b', f: 'ZnO', m: true }, Cu: { col: '#3fb56b', f: 'CuO', m: true }, Mg: { col: '#7b4fe0', f: 'MgO', m: true }
+    S: { col: '#e8413c', rgb: '228,58,52', f: 'SO2', m: false },
+    P: { col: '#ee6a30', rgb: '236,98,44', f: 'P2O5', m: false },
+    C: { col: '#f5a62a', rgb: '244,168,44', f: 'CO2', m: false },
+    Zn: { col: '#3fb56b', rgb: '62,178,104', f: 'ZnO', m: true, sed: { c: '236,238,230', h: 0.3 } },
+    Cu: { col: '#3fb56b', rgb: '62,178,104', f: 'CuO', m: true, sed: { c: '34,40,37', h: 0.3 } },
+    Mg: { col: '#7b4fe0', rgb: '118,82,224', f: 'MgO', m: true, sed: { c: '236,238,230', h: 0.64 } }
   };
+  const TUBE_NAME = { S: ['硫 S', 'Sulfur S'], P: ['紅磷 P', 'Phos. P'], C: ['碳 C', 'Carbon C'], Zn: ['鋅 Zn', 'Zinc Zn'], Cu: ['銅 Cu', 'Copper Cu'], Mg: ['鎂 Mg', 'Magn. Mg'] };
   const TUBE_ORDER = { mix: ['Mg', 'S', 'Cu', 'C', 'Zn', 'P'], sort: ['S', 'P', 'C', 'Zn', 'Cu', 'Mg'] };
-  const TUBE_X = i => 140 + i * 136;
+  /* 試管架有 7 個孔，中間（第 4 孔）是空的備用孔：一次只搬一支，就靠這個空孔換位置 */
+  const TUBE_SPARE = 3;
+  const TUBE_HX = h => 120 + h * 120;                         // 第 h 孔的 x
+  const TUBE_SLOT_HOLE = s => s < TUBE_SPARE ? s : s + 1;      // 第 s 支（排列順序）插在哪一孔
+  const TUBE_X = i => TUBE_HX(TUBE_SLOT_HOLE(Math.floor(i))) + (i % 1) * 120;   // 舊介面：第 i 個位置的 x
+  const TG = { mouth: 163, len: 165, r: 17, fill: 0.4, lift: 132, holeY: 213, topB: 204, topF: 222, frontB: 236, baseB: 318, baseF: 336, baseBot: 350, rx: 23, ry: 6 };
+  const tubeEaseOut = p => 1 - Math.pow(1 - p, 3);
+
+  /* 用空孔把試管一支一支搬到目標孔，回傳搬動清單 [{e, a, b}] */
+  function tubePlan(hole, order) {
+    const pos = Object.assign({}, hole), tgt = {};
+    order.forEach((e, s) => { tgt[e] = TUBE_SLOT_HOLE(s); });
+    const out = [];
+    for (let guard = 0; guard < 20; guard++) {
+      const used = Object.values(pos);
+      let empty = 0; while (used.includes(empty)) empty++;
+      const wrong = Object.keys(pos).filter(e => pos[e] !== tgt[e]);
+      if (!wrong.length) break;
+      let e;
+      if (empty !== TUBE_SPARE) e = Object.keys(tgt).find(k => tgt[k] === empty);
+      else e = wrong.sort((a, b) => Math.abs(pos[a] - TUBE_SPARE) - Math.abs(pos[b] - TUBE_SPARE))[0];
+      out.push({ e, a: pos[e], b: empty }); pos[e] = empty;
+    }
+    return out;
+  }
+  function tubeHoleNow() {
+    const h = {};
+    TUBE_ORDER[TUBE.mode].forEach((e, s) => { h[e] = TUBE_SLOT_HOLE(s); });
+    return h;
+  }
   function tubeMode(m) {
     if (m === TUBE.mode) return;
     const now = labNow();
-    Object.keys(TUBE_INFO).forEach(e => { TUBE.from[e] = tubePos(e, now); });
+    if (!TUBE.hole) TUBE.hole = tubeHoleNow();
+    /* 動畫還沒播完又按：直接跳到上一個動作的結果，再開始新的 */
+    if (TUBE.moves.length) { TUBE.moves.forEach(mv => { TUBE.hole[mv.e] = mv.b; }); TUBE.moves = []; }
+    TUBE.intro = -9;
+    Object.keys(TUBE_INFO).forEach(e => { TUBE.from[e] = { x: TUBE_HX(TUBE.hole[e]), lift: 0, p: 1 }; });
     TUBE.mode = m; TUBE.t0 = now;
-    if (m === 'mix') { const a = TUBE_ORDER.mix; do { a.sort(() => Math.random() - 0.5); } while (a.join() === TUBE_ORDER.sort.join()); }
+    if (m === 'mix') {
+      const a = TUBE_ORDER.mix;
+      do { a.sort(() => Math.random() - 0.5); } while (a.join() === TUBE_ORDER.sort.join() || tubePlan(TUBE.hole, a).length > 7);
+    }
+    /* 排時間表：提起 → 沿弧線移過去 → 插回；下一支在上一支「往下插」時開始提起 */
+    const plan = tubePlan(TUBE.hole, TUBE_ORDER[m]);
+    TUBE.base = Object.assign({}, TUBE.hole);
+    let t = now + 0.1;
+    const UP = 0.34, DOWN = 0.36;
+    plan.forEach(mv => {
+      const tr_ = 0.32 + Math.abs(mv.b - mv.a) * 0.09;
+      mv.tl = t; mv.tt = t + UP; mv.td = mv.tt + tr_; mv.te = mv.td + DOWN;
+      t = mv.td;
+    });
+    TUBE.moves = plan;
+    TUBE.endT = plan.length ? plan[plan.length - 1].te : now;
+    TUBE.busy = true;
     ['mix', 'sort'].forEach(k => document.getElementById('tube-' + k).classList.toggle('active', k === m));
     tubeHTML();
   }
+  /* 某支試管此刻的位置：x、lift（往上提多少 px）、ang（擺動傾角）、p（0～1，1＝插好） */
   function tubePos(e, now) {
-    const tx = TUBE_X(TUBE_ORDER[TUBE.mode].indexOf(e));
-    const i = TUBE_ORDER[TUBE.mode].indexOf(e);
-    const p = labClamp((now - TUBE.t0 - i * 0.12) / 1.2, 0, 1);
-    const f = TUBE.from[e] ? TUBE.from[e].x : tx;
-    return { x: labLerp(f, tx, labEase(p)), lift: Math.sin(Math.PI * p) * 70, p };
+    if (!TUBE.hole) TUBE.hole = tubeHoleNow();
+    let h = TUBE.base && TUBE.moves.length ? TUBE.base[e] : TUBE.hole[e];
+    for (const mv of TUBE.moves) {
+      if (mv.e !== e) continue;
+      if (now >= mv.te) { h = mv.b; continue; }
+      if (now < mv.tl) break;
+      const x0 = TUBE_HX(mv.a), x1 = TUBE_HX(mv.b), dir = Math.sign(x1 - x0);
+      if (now < mv.tt) {
+        const q = (now - mv.tl) / (mv.tt - mv.tl);
+        return { x: x0, lift: TG.lift * labEase(q), ang: 0, p: 0, move: true, la: 1 - q };
+      }
+      if (now < mv.td) {
+        const q = (now - mv.tt) / (mv.td - mv.tt);
+        return { x: labLerp(x0, x1, labEase(q)), lift: TG.lift + Math.sin(Math.PI * q) * 16, ang: dir * 0.13 * Math.sin(2 * Math.PI * q), p: 0, move: true, la: 0 };
+      }
+      const q = (now - mv.td) / (mv.te - mv.td);
+      return { x: x1, lift: TG.lift * (1 - tubeEaseOut(q)), ang: -dir * 0.035 * Math.sin(Math.PI * q) * (1 - q), p: q, move: true, la: q };
+    }
+    /* 進場：由左到右一支一支從上方插進孔裡 */
+    const k = h > TUBE_SPARE ? h - 1 : h, ti = TUBE.intro + 0.05 + k * 0.28;
+    if (now < ti + 0.75) {
+      const q = labClamp((now - ti) / 0.75, 0, 1);
+      return { x: TUBE_HX(h), lift: 380 * (1 - tubeEaseOut(q)), ang: 0, p: q, intro: true };
+    }
+    return { x: TUBE_HX(h), lift: 0, ang: 0, p: 1 };
   }
   /* 化學式：數字自動變下標 */
   function tubeFormula(c, s, x, y, size, color) {
@@ -3283,69 +3360,193 @@
       cx += c.measureText(p).width;
     });
   }
+
+  /* ── 2.5D 木頭試管架：拆成「試管後面」和「試管前面」兩層，畫一次存起來 ── */
+  let TUBE_RACK = null;
+  function tubeWood(c, x, y, w, h, top, bot, seed, vertical) {
+    c.save();
+    c.beginPath(); c.rect(x, y, w, h); c.clip();
+    const g = vertical ? c.createLinearGradient(x, 0, x + w, 0) : c.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, top); g.addColorStop(1, bot);
+    c.fillStyle = g; c.fillRect(x, y, w, h);
+    c.strokeStyle = 'rgba(60,34,16,0.28)'; c.lineWidth = 1;
+    const n = vertical ? Math.max(2, Math.round(w / 5)) : Math.max(2, Math.round(h / 4));
+    for (let i = 0; i < n; i++) {
+      c.beginPath();
+      if (vertical) {
+        const xx = x + (i + 0.5) * w / n;
+        for (let yy = y; yy <= y + h; yy += 8) { const v = xx + Math.sin(yy * 0.05 + seed + i * 2.1) * 1.2; yy === y ? c.moveTo(v, yy) : c.lineTo(v, yy); }
+      } else {
+        const yy = y + (i + 0.5) * h / n;
+        for (let xx = x; xx <= x + w; xx += 12) { const v = yy + Math.sin(xx * 0.021 + seed + i * 1.9) * 1.1 + Math.sin(xx * 0.004 + i) * 0.8; xx === x ? c.moveTo(xx, v) : c.lineTo(xx, v); }
+      }
+      c.stroke();
+    }
+    /* 幾個木節 */
+    c.strokeStyle = 'rgba(70,40,18,0.3)';
+    for (let i = 0; i < 3; i++) {
+      const kx = vertical ? x + w / 2 : x + ((seed * 97 + i * 331) % Math.max(40, w - 40)) + 20, ky = vertical ? y + 30 + i * 40 : y + h * 0.5;
+      c.beginPath(); c.ellipse(kx, ky, vertical ? 1.6 : 9, vertical ? 6 : Math.max(1.2, h * 0.18), 0, 0, Math.PI * 2); c.stroke();
+    }
+    c.restore();
+  }
+  function tubeRackBuild() {
+    const mk = () => { const s = document.createElement('canvas'); s.width = 960; s.height = 520; return s; };
+    const back = mk(), front = mk(), b = back.getContext('2d'), f = front.getContext('2d');
+    const L = 52, R = 908, H = TG;
+    /* 實驗桌 */
+    let g = b.createLinearGradient(0, 296, 0, 366);
+    g.addColorStop(0, '#4a3420'); g.addColorStop(1, '#6b4a2e');
+    b.fillStyle = g; b.fillRect(0, 296, 960, 70);
+    b.strokeStyle = 'rgba(30,18,10,0.3)'; b.lineWidth = 1;
+    for (let i = 0; i < 5; i++) { const yy = 304 + i * 13; b.beginPath(); for (let x = 0; x <= 960; x += 40) { const v = yy + Math.sin(x * 0.011 + i * 1.7) * 1.8; x ? b.lineTo(x, v) : b.moveTo(x, v); } b.stroke(); }
+    b.fillStyle = 'rgba(255,226,180,0.18)'; b.fillRect(0, 296, 960, 2);
+    g = b.createLinearGradient(0, 366, 0, 380); g.addColorStop(0, '#5a3d25'); g.addColorStop(1, '#2f2014');
+    b.fillStyle = g; b.fillRect(0, 366, 960, 14);
+    b.fillStyle = 'rgba(255,226,180,0.25)'; b.fillRect(0, 366, 960, 1.5);
+    /* 試管架在桌面的影子 */
+    b.save(); b.translate(480, 352); b.scale(1, 0.12);
+    g = b.createRadialGradient(0, 0, 0, 0, 0, 480); g.addColorStop(0, 'rgba(6,16,12,0.55)'); g.addColorStop(1, 'rgba(6,16,12,0)');
+    b.fillStyle = g; b.beginPath(); b.arc(0, 0, 480, 0, Math.PI * 2); b.fill(); b.restore();
+    /* 底板：上面（看得到一點深度）＋前面（厚度） */
+    tubeWood(b, L, H.baseB, R - L, H.baseF - H.baseB, '#a77a4c', '#c19463', 1.3);
+    tubeWood(b, L, H.baseF, R - L, H.baseBot - H.baseF, '#8a5f37', '#6a4527', 2.2);
+    b.fillStyle = 'rgba(255,230,190,0.35)'; b.fillRect(L, H.baseF, R - L, 1.5);
+    /* 每個孔正下方，底板上有個淺淺的凹座 */
+    for (let h = 0; h < 7; h++) { b.fillStyle = 'rgba(70,42,20,0.35)'; b.beginPath(); b.ellipse(TUBE_HX(h), H.mouth + H.len - 1, 14, 4, 0, 0, Math.PI * 2); b.fill(); }
+    /* 兩端的側板（有厚度：前面＋內側面） */
+    const post = (x, side) => {
+      tubeWood(b, x, H.topB - 4, 20, H.baseBot - H.topB + 4, '#9a6d40', '#7a5230', 3.7 + x, true);
+      b.fillStyle = side; b.beginPath();
+      if (x < 480) { b.moveTo(x + 20, H.topB - 4); b.lineTo(x + 30, H.topB - 12); b.lineTo(x + 30, H.baseB - 6); b.lineTo(x + 20, H.baseB); }
+      else { b.moveTo(x, H.topB - 4); b.lineTo(x - 10, H.topB - 12); b.lineTo(x - 10, H.baseB - 6); b.lineTo(x, H.baseB); }
+      b.closePath(); b.fill();
+      b.fillStyle = '#c99c69'; b.beginPath(); b.moveTo(x, H.topB - 4); b.lineTo(x + 20, H.topB - 4);
+      if (x < 480) { b.lineTo(x + 30, H.topB - 12); b.lineTo(x + 10, H.topB - 12); } else { b.lineTo(x + 10, H.topB - 12); b.lineTo(x - 10, H.topB - 12); }
+      b.closePath(); b.fill();
+    };
+    post(L - 6, 'rgba(90,58,30,0.95)'); post(R - 14, 'rgba(90,58,30,0.95)');
+    /* 上層板的上面（含 7 個孔）：孔裡是暗的，孔的後半圈邊緣在試管後面 */
+    tubeWood(b, L, H.topB, R - L, H.topF - H.topB, '#b98a58', '#cfa271', 4.1);
+    for (let h = 0; h < 7; h++) {
+      const x = TUBE_HX(h);
+      g = b.createLinearGradient(0, H.holeY - H.ry, 0, H.holeY + H.ry);
+      g.addColorStop(0, '#2a180c'); g.addColorStop(1, '#4b2f18');
+      b.fillStyle = g; b.beginPath(); b.ellipse(x, H.holeY, H.rx, H.ry, 0, 0, Math.PI * 2); b.fill();
+      b.strokeStyle = 'rgba(70,40,18,0.8)'; b.lineWidth = 1.5; b.beginPath(); b.ellipse(x, H.holeY, H.rx, H.ry, 0, Math.PI, Math.PI * 2); b.stroke();
+    }
+    /* —— 前層：孔前半圈以外的上面、前面板（擋住插在孔裡的那一段試管） —— */
+    f.save();
+    f.beginPath(); f.rect(L, H.holeY, R - L, H.topF - H.holeY);
+    for (let h = 0; h < 7; h++) f.ellipse(TUBE_HX(h), H.holeY, H.rx, H.ry, 0, 0, Math.PI * 2);
+    f.clip('evenodd');
+    tubeWood(f, L, H.topB, R - L, H.topF - H.topB, '#b98a58', '#cfa271', 4.1);
+    f.restore();
+    for (let h = 0; h < 7; h++) {
+      const x = TUBE_HX(h);
+      f.strokeStyle = 'rgba(255,236,200,0.55)'; f.lineWidth = 1.6; f.beginPath(); f.ellipse(x, H.holeY, H.rx, H.ry, 0, 0.1, Math.PI - 0.1); f.stroke();
+    }
+    tubeWood(f, L, H.topF, R - L, H.frontB - H.topF, '#8f633a', '#6f4a2a', 5.3);
+    f.fillStyle = 'rgba(255,230,190,0.4)'; f.fillRect(L, H.topF, R - L, 1.5);
+    f.fillStyle = 'rgba(6,16,12,0.25)'; f.fillRect(L, H.frontB - 2, R - L, 2);
+    /* 前層也要蓋住側板與上層板接縫 */
+    TUBE_RACK = { back, front };
+  }
+
   function tubeDraw() {
     const cv = document.getElementById('tubeCanvas'); if (!cv) return;
     const c = cv.getContext('2d'), now = labNow();
+    /* 剛切進這個分頁：如果沒有正在搬試管，就播一次進場 */
+    if (now - TUBE.last > 0.5 && !TUBE.moves.some(mv => now < mv.te)) {
+      if (TUBE.moves.length) { TUBE.moves.forEach(mv => { TUBE.hole[mv.e] = mv.b; }); TUBE.moves = []; }
+      TUBE.intro = now; TUBE.endT = now + 0.05 + 5 * 0.28 + 0.75;
+    }
+    TUBE.last = now;
+    if (TUBE.moves.length && now >= TUBE.moves[TUBE.moves.length - 1].te) { TUBE.moves.forEach(mv => { TUBE.hole[mv.e] = mv.b; }); TUBE.moves = []; }
+    TUBE.busy = now < TUBE.endT;
+    if (!TUBE_RACK) tubeRackBuild();
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, 960, 520);
     let g = c.createLinearGradient(0, 0, 0, 520);
     g.addColorStop(0, '#0f2620'); g.addColorStop(1, '#16372d');
     c.fillStyle = g; c.fillRect(0, 0, 960, 520);
-    const sorted = TUBE.mode === 'sort', done = sorted && now - TUBE.t0 > 1.9;
-    const A = done ? labClamp((now - TUBE.t0 - 1.9) / 0.6, 0, 1) : 0;
-    /* 酸鹼軸（排好之後才浮出來） */
-    if (A > 0) {
-      c.save(); c.globalAlpha = A;
-      g = c.createLinearGradient(90, 0, 870, 0);
-      g.addColorStop(0, '#e8413c'); g.addColorStop(0.3, '#f5962a'); g.addColorStop(0.55, '#3fb56b'); g.addColorStop(1, '#7b4fe0');
-      c.fillStyle = g; e_rr(c, 90, 50, 780, 14, 7); c.fill();
-      e_txt(c, tr('← 酸性', '← Acidic'), 90, 38, '#ff6b61', 20, 'left');
-      e_txt(c, tr('中性', 'Neutral'), TUBE_X(3.5), 38, '#4ade80', 20, 'center');
-      e_txt(c, tr('鹼性 →', 'Alkaline →'), 870, 38, '#b69cff', 20, 'right');
-      c.restore();
-    }
-    /* 試管架（後面那片） */
-    c.fillStyle = '#6d5236'; c.fillRect(60, 150, 840, 14);
-    c.fillStyle = '#5b442c'; c.fillRect(60, 330, 840, 16);
-    c.fillStyle = '#4a3723'; c.fillRect(70, 150, 12, 196); c.fillRect(878, 150, 12, 196);
-    Object.keys(TUBE_INFO).forEach(e => {
-      const I = TUBE_INFO[e], P = tubePos(e, now), x = P.x, top = 96 - P.lift, bot = 316 - P.lift;
-      /* 溶液 */
-      c.save();
-      c.beginPath(); c.moveTo(x - 18, top); c.lineTo(x - 18, bot - 18); c.arc(x, bot - 18, 18, Math.PI, 0, true); c.lineTo(x + 18, top); c.closePath();
-      c.clip();
-      const lv = top + 100;
-      g = c.createLinearGradient(x - 18, 0, x + 18, 0);
-      g.addColorStop(0, e_lighten(I.col, 0.15)); g.addColorStop(0.5, I.col); g.addColorStop(1, e_darken(I.col, 0.25));
-      c.fillStyle = g; c.fillRect(x - 20, lv, 40, bot - lv + 2);
-      c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(x - 18, lv, 36, 3);
-      c.restore();
-      /* 玻璃 */
-      c.strokeStyle = 'rgba(220,240,255,0.8)'; c.lineWidth = 2.5;
-      c.beginPath(); c.moveTo(x - 18, top); c.lineTo(x - 18, bot - 18); c.arc(x, bot - 18, 18, Math.PI, 0, true); c.lineTo(x + 18, top); c.stroke();
-      c.fillStyle = 'rgba(220,240,255,0.55)'; c.fillRect(x - 22, top - 3, 44, 5);
-      const gl = 0.5 + 0.5 * Math.sin(now * 1.5 + x * 0.02);
-      c.fillStyle = `rgba(255,255,255,${0.12 + 0.18 * gl})`; c.fillRect(x - 12, top + 14, 4, bot - top - 50);
-      /* 標籤 */
-      const nm = { S: ['硫 S', 'Sulfur S'], P: ['紅磷 P', 'Phos. P'], C: ['碳 C', 'Carbon C'], Zn: ['鋅 Zn', 'Zinc Zn'], Cu: ['銅 Cu', 'Copper Cu'], Mg: ['鎂 Mg', 'Magn. Mg'] }[e];
-      e_txt(c, tr(nm[0], nm[1]), x, 382, I.m ? '#38bdf8' : '#f2d675', 20, 'center', 128);
-      tubeFormula(c, I.f, x, 412, 22, '#f6f3ea');
+    const done = TUBE.mode === 'sort' && !TUBE.busy;
+    const A = done ? labClamp((now - TUBE.endT) / 0.6, 0, 1) : 0;
+    c.drawImage(TUBE_RACK.back, 0, 0);
+
+    const keys = Object.keys(TUBE_INFO), P = {};
+    keys.forEach(e => { P[e] = tubePos(e, now); });
+    /* 插在孔裡的試管在底板上的影子（提起來就淡掉） */
+    keys.forEach(e => {
+      const p = P[e], k = labClamp(1 - p.lift / 90, 0, 1);
+      if (k > 0.02) ChemGlass.shadow(c, p.x + 3, TG.mouth + TG.len + 1, 46, 0.9 * k);
     });
-    /* 試管架前面那條橫木 */
-    c.fillStyle = '#8a6a45'; c.fillRect(60, 250, 840, 12);
+    /* 先畫在孔裡的，再畫提在空中的 */
+    keys.slice().sort((a, b) => P[a].lift - P[b].lift).forEach(e => {
+      const I = TUBE_INFO[e], p = P[e];
+      ChemGlass.tube(c, {
+        x: p.x, y: TG.mouth - p.lift, len: TG.len, r: TG.r, ang: p.ang, fill: TG.fill, col: I.rgb, colA: 0.82, t: now,
+        inner: I.sed ? (cc, gg) => tubeSediment(cc, gg, I.sed, p.ang) : null
+      });
+    });
+    c.drawImage(TUBE_RACK.front, 0, 0);
+
+    /* 標籤：元素（中英）＋氧化物化學式（搬動中先淡出，插好再出現，才不會壓到別支的標籤） */
+    keys.forEach(e => {
+      const I = TUBE_INFO[e], p = P[e];
+      const al = p.intro ? labClamp(p.p * 1.6 - 0.4, 0, 1) : (p.move ? p.la : 1);
+      if (al <= 0.01) return;
+      c.save(); c.globalAlpha = al;
+      e_txt(c, tr(TUBE_NAME[e][0], TUBE_NAME[e][1]), p.x, 410, I.m ? '#4dd2ff' : '#ffe066', 22, 'center', 112);
+      tubeFormula(c, I.f, p.x, 442, 24, '#f6f3ea');
+      c.restore();
+    });
+
     if (A > 0) {
       c.save(); c.globalAlpha = A;
-      const br = (i0, i1, col, txt, sub) => {
-        const x0 = TUBE_X(i0) - 50, x1 = TUBE_X(i1) + 50;
-        c.strokeStyle = col; c.lineWidth = 3;
-        c.beginPath(); c.moveTo(x0, 428); c.lineTo(x0, 438); c.lineTo(x1, 438); c.lineTo(x1, 428); c.stroke();
-        e_txt(c, txt, (x0 + x1) / 2, 466, col, 21, 'center', x1 - x0);
-        if (sub) sub.forEach(([xx, s, cc]) => e_txt(c, s, xx, 496, cc, 18, 'center', 250));
+      /* pH 色帶（廣用指示劑：紅 → 綠 → 紫） */
+      const x0 = 70, x1 = 890, y0 = 458;
+      g = c.createLinearGradient(x0, 0, x1, 0);
+      g.addColorStop(0, '#e8413c'); g.addColorStop(0.18, '#ee6a30'); g.addColorStop(0.32, '#f5c52a'); g.addColorStop(0.55, '#3fb56b');
+      g.addColorStop(0.8, '#3f7fe0'); g.addColorStop(1, '#7b4fe0');
+      const wpx = (x1 - x0) * A;
+      c.save(); c.beginPath(); c.rect(x0, y0 - 4, wpx, 26); c.clip();
+      c.fillStyle = g; e_rr(c, x0, y0, x1 - x0, 16, 8); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.28)'; e_rr(c, x0 + 6, y0 + 2, x1 - x0 - 12, 4, 2); c.fill();
+      c.restore();
+      e_txt(c, tr('← 酸性', '← Acidic'), x0, 502, '#ff6b61', 22, 'left');
+      e_txt(c, tr('中性', 'Neutral'), (TUBE_HX(4) + TUBE_HX(5)) / 2, 502, '#33cc99', 22, 'center');
+      e_txt(c, tr('鹼性 →', 'Alkaline →'), x1, 502, '#b69cff', 22, 'right');
+      /* 上方分組括號 */
+      const br = (h0, h1, col, txt) => {
+        const bx0 = TUBE_HX(h0) - 44, bx1 = TUBE_HX(h1) + 44;
+        c.strokeStyle = col; c.lineWidth = 3; c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(bx0, 124); c.lineTo(bx0, 110); c.lineTo(bx1, 110); c.lineTo(bx1, 124); c.stroke();
+        e_txt(c, txt, (bx0 + bx1) / 2, 32, col, 22, 'center', bx1 - bx0);
       };
-      br(0, 2, '#f2d675', tr('非金屬的氧化物', 'Non-metal oxides'), [[TUBE_X(1), tr('溶於水 → 酸性', 'dissolve → acidic'), '#ff6b61']]);
-      br(3, 5, '#38bdf8', tr('金屬的氧化物', 'Metal oxides'), [[TUBE_X(3.5), tr('難溶於水 → 中性', 'insoluble → neutral'), '#4ade80'], [TUBE_X(5), tr('溶於水 → 鹼性', 'dissolves → alkaline'), '#b69cff']]);
+      br(0, 2, '#ffe066', tr('非金屬的氧化物', 'Non-metal oxides'));
+      e_txt(c, tr('溶於水 → 酸性', 'dissolve → acidic'), TUBE_HX(1), 68, '#ff6b61', 22, 'center', 320);
+      br(4, 6, '#4dd2ff', tr('金屬的氧化物', 'Metal oxides'));
+      e_txt(c, tr('難溶於水 → 中性', 'insoluble → neutral'), (TUBE_HX(4) + TUBE_HX(5)) / 2, 66, '#33cc99', 22, 'center', 250);
+      e_txt(c, tr('溶於水 → 鹼性', 'dissolves → alkaline'), 948, 98, '#b69cff', 22, 'right', 280);
       c.restore();
     }
+  }
+  /* 管底沉澱（ZnO 白、CuO 黑、MgO 少量白）：跟著試管一起傾斜，畫在液體裡 */
+  function tubeSediment(c, g, sed, ang) {
+    const b = g.P(g.len - g.R, 0), ri = g.ri, top = ri * sed.h;
+    c.save(); c.translate(b.x, b.y); c.rotate(ang || 0);
+    c.fillStyle = 'rgba(' + sed.c + ',0.92)';
+    c.beginPath(); c.moveTo(-ri - 2, top + 3);
+    for (let i = 0; i <= 8; i++) { const u = -ri + (i / 8) * ri * 2; c.lineTo(u, top + 2 - Math.cos((u / ri) * Math.PI / 2) * 3 + ((i * 37) % 5) * 0.35); }
+    c.lineTo(ri + 2, ri + 4); c.lineTo(-ri - 2, ri + 4); c.closePath(); c.fill();
+    /* 顆粒感 */
+    for (let i = 0; i < 9; i++) {
+      const u = (((i * 53) % 19) / 19 - 0.5) * ri * 1.5, v = top + 4 + ((i * 29) % 7) * 0.9;
+      c.fillStyle = i % 2 ? 'rgba(255,255,255,0.35)' : 'rgba(6,16,12,0.22)';
+      c.fillRect(u, v, 1.6, 1.6);
+    }
+    c.restore();
   }
   function tubeHTML() {
     const st = document.getElementById('tube-status'); if (!st) return;
