@@ -2548,23 +2548,77 @@
        紙：燒完剩灰、二氧化碳和水蒸氣跑掉 → 左盤上升
        鋼絲絨：鐵和氧結合成氧化鐵 → 左盤下沉（燃素說解釋不了）
      ================================================================== */
-  const BAL = { s: 'paper', guess: null, t0: null, done: false, th: 0, vth: 0, last: 0, sm: [], sp: [] };
-  const BP = { W: 960, H: 460, PX: 480, PY: 112, ARM: 250, HANG: 150, BENCH: 410 };
+  /* BAL.busy：點火到天平擺動停住期間為 true；BAL.done：整段動畫（含擺動停住）播完為 true，balReset() 後為 false（老師講解劇本用） */
+  const BAL = { s: 'paper', guess: null, t0: null, done: false, busy: false, th: 0, vth: 0, last: 0, sm: [], sp: [], ox: [], fl: [], wake: true, doneT: 0, wc: null };
+  const BP = { W: 960, H: 460, PX: 480, PY: 112, ARM: 250, HANG: 150, BENCH: 396, RX: 82, RY: 15 };
   const BAL_DUR = { paper: 3.6, wool: 4.2 };
   const BAL_FINAL = { paper: -0.12, wool: 0.085 };   /* 弧度：負＝左盤上升 */
 
   /* 固定亂數：兩盤的樣品要長得一模一樣 */
   function balRand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
-  const BAL_WAD = (() => { const r = balRand(7); return Array.from({ length: 13 }, (_, i) => 0.78 + r() * 0.34); })();
+  const BAL_WAD = (() => { const r = balRand(7); return Array.from({ length: 26 }, () => 0.8 + r() * 0.3); })();
+  const BAL_CREASE = (() => { const r = balRand(19); return Array.from({ length: 5 }, () => [r() * 1.6 - 0.8, r() * 1.2 - 0.7, r() * 1.6 - 0.8, r() * 1.2 - 0.5, r() * 1.6 - 0.8, r() * 1.0 - 0.3]); })();
+  /* 鋼絲絨：一團捲曲的細鐵絲（每條是一小段橢圓弧），z 小的在後面先畫 */
   const BAL_WOOL = (() => {
-    const r = balRand(11);
-    return Array.from({ length: 80 }, () => ({ x: (r() - 0.5) * 92, y: (r() - 0.5) * 40, rad: 7 + r() * 15, a0: r() * 6.28, sw: 1.6 + r() * 2.8, hi: r() < 0.35 }));
+    const r = balRand(11), out = [];
+    for (let i = 0; i < 210; i++) {
+      const x = (r() * 2 - 1) * 50;
+      const rx = 5 + r() * 11, ry = 3 + r() * 6;
+      const top = Math.max(ry + 3, 46 * Math.sqrt(Math.max(0, 1 - (x / 56) ** 2)));
+      const y = -(ry + 1) - r() * (top - ry - 1);
+      out.push({ x, y, rx, ry, rot: r() * 3.14, a0: r() * 6.28, sw: 2 + r() * 3.2, z: r(), w: 0.6 + r() * 0.7, hi: r() < 0.25, ig: 0.03 + (x + 52) / 104 * 0.6 + r() * 0.06 });
+    }
+    return out.sort((a, b) => a.z - b.z);
   })();
+  const balSmooth = p => p * p * (3 - 2 * p);
+  function balHex(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function balMixHex(a, b, p) {
+    const A = balHex(a), B = balHex(b);
+    return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * labClamp(p, 0, 1)).toString(16).padStart(2, '0')).join('');
+  }
+  /* 柔邊光點（煙、光暈） */
+  const BAL_SPR = {};
+  function balBlob(c, col, x, y, rx, ry, a) {
+    if (rx <= 0 || ry <= 0 || a <= 0.003) return;
+    let s = BAL_SPR[col];
+    if (!s) {
+      s = document.createElement('canvas'); s.width = s.height = 64;
+      const g = s.getContext('2d'), [r, gg, b] = balHex(col);
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, `rgba(${r},${gg},${b},1)`); gr.addColorStop(0.45, `rgba(${r},${gg},${b},0.55)`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64); BAL_SPR[col] = s;
+    }
+    c.globalAlpha = labClamp(a, 0, 1);
+    c.drawImage(s, x - rx, y - ry, rx * 2, ry * 2);
+    c.globalAlpha = 1;
+  }
+  /* 火焰（外焰橘、內焰黃白），(x,y)＝火焰根部 */
+  function balFlame(c, x, y, h, w, k, t, seed) {
+    if (k <= 0.02) return;
+    const hh = h * k * (1 + 0.1 * Math.sin(t * 13 + seed) + 0.06 * Math.sin(t * 31 + seed * 2));
+    const sway = (Math.sin(t * 7 + seed) * 0.3 + Math.sin(t * 19 + seed) * 0.14) * w;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    balBlob(c, '#ff9a3c', x, y - hh * 0.45, hh * 0.9, hh * 1.05, 0.22 * k);
+    const shape = (sc, col, a) => {
+      const H = hh * sc, W = w * sc;
+      const g = c.createLinearGradient(0, y, 0, y - H);
+      g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.65, `rgba(${col},${a * 0.75})`); g.addColorStop(1, `rgba(${col},0)`);
+      c.fillStyle = g;
+      c.beginPath(); c.moveTo(x - W * 0.55, y);
+      c.bezierCurveTo(x - W * 1.05, y - H * 0.35, x - W * 0.35 + sway * 0.5, y - H * 0.7, x + sway * sc, y - H);
+      c.bezierCurveTo(x + W * 0.35 + sway * 0.5, y - H * 0.7, x + W * 1.05, y - H * 0.35, x + W * 0.55, y);
+      c.quadraticCurveTo(x, y + W * 0.35, x - W * 0.55, y); c.fill();
+    };
+    shape(1, '255,140,40', 0.62 * k);
+    shape(0.62, '255,232,150', 0.9 * k);
+    c.restore();
+  }
 
   function balPick(s) {
     BAL.s = s;
     ['paper', 'wool'].forEach(k => document.getElementById('bal-s-' + k).classList.toggle('active', k === s));
     balReset();
+    BAL.wake = true;          /* 換了樣品：天平輕輕晃一下再停 */
   }
   function balGuess(g) {
     if (BAL.t0 !== null) return;
@@ -2575,176 +2629,449 @@
   function balGo() {
     if (BAL.t0 !== null) return;
     if (!BAL.guess) { BAL.nag = true; balHTML(); return; }
-    BAL.t0 = labNow(); BAL.done = false; BAL.nag = false;
+    BAL.t0 = labNow(); BAL.done = false; BAL.busy = true; BAL.nag = false; BAL.wake = false;
     balHTML();
   }
   function balReset() {
-    Object.assign(BAL, { guess: null, t0: null, done: false, th: 0, vth: 0, sm: [], sp: [], nag: false });
+    Object.assign(BAL, { guess: null, t0: null, done: false, busy: false, th: 0, vth: 0, sm: [], sp: [], ox: [], fl: [], nag: false, doneT: 0 });
     ['up', 'same', 'down'].forEach(k => document.getElementById('bal-g-' + k).classList.remove('active'));
     balHTML();
   }
-  /* 燃燒進度：0～0.2 火柴伸過去、之後才真的燒 */
+  /* 燃燒進度：m＝火柴（0～0.5 伸過去、0.5 碰到、之後退出畫面）；q＝燃燒 0～1 */
   function balProg(t) {
-    if (BAL.t0 === null) return { m: -1, q: 0 };
+    if (BAL.t0 === null) return { m: -1, q: 0, T: 0 };
     const T = t - BAL.t0, D = BAL_DUR[BAL.s];
     return { m: Math.min(1, T / 1.6), q: labClamp((T - 0.8) / D, 0, 1), T };
+  }
+
+  /* ── 背景（牆＋實驗桌）快取 ── */
+  let BAL_BG = null;
+  function balBackground() {
+    if (BAL_BG) return BAL_BG;
+    const s = document.createElement('canvas'); s.width = BP.W; s.height = BP.H;
+    const c = s.getContext('2d');
+    let g = c.createLinearGradient(0, 0, 0, BP.BENCH);
+    g.addColorStop(0, '#0f2620'); g.addColorStop(1, '#17332a');
+    c.fillStyle = g; c.fillRect(0, 0, BP.W, BP.BENCH);
+    c.strokeStyle = 'rgba(246,243,234,0.035)'; c.lineWidth = 1;
+    for (let y = 48; y < BP.BENCH - 10; y += 48) { c.beginPath(); c.moveTo(0, y + 0.5); c.lineTo(BP.W, y + 0.5); c.stroke(); }
+    for (let row = 0; row * 48 < BP.BENCH; row++)
+      for (let x = (row % 2) * 48; x < BP.W; x += 96) { c.beginPath(); c.moveTo(x + 0.5, row * 48); c.lineTo(x + 0.5, Math.min(BP.BENCH, row * 48 + 48)); c.stroke(); }
+    g = c.createLinearGradient(0, BP.BENCH - 40, 0, BP.BENCH);
+    g.addColorStop(0, 'rgba(6,16,12,0)'); g.addColorStop(1, 'rgba(6,16,12,0.35)');
+    c.fillStyle = g; c.fillRect(0, BP.BENCH - 40, BP.W, 40);
+    ChemGlass.bench(c, BP.BENCH, BP.W, BP.H);
+    g = c.createRadialGradient(BP.W / 2, 240, 220, BP.W / 2, 240, 640);
+    g.addColorStop(0, 'rgba(6,16,12,0)'); g.addColorStop(1, 'rgba(6,16,12,0.45)');
+    c.fillStyle = g; c.fillRect(0, 0, BP.W, BP.H);
+    return (BAL_BG = s);
   }
 
   function balDraw() {
     const cv = document.getElementById('balCanvas'); if (!cv) return;
     const c = cv.getContext('2d');
-    const t = labNow(), dt = BAL.last ? Math.min(0.05, t - BAL.last) : 0.016; BAL.last = t;
+    const t = labNow(), gap = BAL.last ? t - BAL.last : 1, dt = labClamp(gap, 0, 0.05); BAL.last = t;
+    /* 進場：剛切到這一頁（或剛換樣品）而且還沒點火 → 天平輕輕晃一下（約 1.5 秒內停） */
+    if (gap > 0.3) BAL.wake = true;
+    const ie = document.getElementById('introScreen'), covered = ie && !ie.classList.contains('exiting');
+    if (BAL.wake && !covered) { BAL.wake = false; if (BAL.t0 === null) BAL.vth += 0.26; }
     const P = balProg(t);
-    /* 質量變化 → 目標角度 → 彈簧阻尼（天平會晃一下才停） */
-    const target = BAL_FINAL[BAL.s] * (P.q <= 0 ? 0 : (P.q * P.q * (3 - 2 * P.q)));
-    BAL.vth += (38 * (target - BAL.th) - 5.5 * BAL.vth) * dt;
-    BAL.th += BAL.vth * dt;
-    if (P.q >= 1 && !BAL.done && Math.abs(BAL.vth) < 0.004 && t - BAL.t0 > BAL_DUR[BAL.s] + 1.6) { BAL.done = true; balHTML(); }
+    /* 質量變化 → 目標角度 → 阻尼擺動（彈簧＋阻尼，分小步積分才穩） */
+    const mk = P.q <= 0 ? 0 : balSmooth(labClamp((P.q - 0.08) / 0.8, 0, 1));
+    const target = BAL_FINAL[BAL.s] * mk;
+    const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+    for (let i = 0; i < n; i++) { BAL.vth += (38 * (target - BAL.th) - 4.6 * BAL.vth) * h; BAL.th += BAL.vth * h; }
+    if (BAL.t0 !== null && P.q >= 1 && !BAL.done && Math.abs(BAL.vth) < 0.004 && Math.abs(BAL.th - BAL_FINAL[BAL.s]) < 0.004 && P.T > BAL_DUR[BAL.s] + 1.6) {
+      BAL.done = true; BAL.busy = false; BAL.doneT = t; balHTML();
+    }
 
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    c.clearRect(0, 0, BP.W, BP.H);
-    let g = c.createLinearGradient(0, 0, 0, BP.BENCH);
-    g.addColorStop(0, '#0f2620'); g.addColorStop(1, '#16372d');
-    c.fillStyle = g; c.fillRect(0, 0, BP.W, BP.BENCH);
-    g = c.createLinearGradient(0, BP.BENCH - 8, 0, BP.BENCH + 18);
-    g.addColorStop(0, '#3d5a51'); g.addColorStop(1, '#2a433c');
-    c.fillStyle = g; c.fillRect(0, BP.BENCH - 8, BP.W, 26);
-    c.fillStyle = '#16282a'; c.fillRect(0, BP.BENCH + 18, BP.W, BP.H - BP.BENCH - 18);
+    c.drawImage(balBackground(), 0, 0);
 
     const th = BAL.th, cs = Math.cos(th), sn = Math.sin(th);
     const L = { x: BP.PX - BP.ARM * cs, y: BP.PY + BP.ARM * sn }, R = { x: BP.PX + BP.ARM * cs, y: BP.PY - BP.ARM * sn };
-    /* 底座、柱子 */
-    g = c.createLinearGradient(BP.PX - 90, 0, BP.PX + 90, 0);
-    g.addColorStop(0, '#6d5a3a'); g.addColorStop(0.5, '#a88c5a'); g.addColorStop(1, '#5c4a2f');
-    c.fillStyle = g; e_rr(c, BP.PX - 100, BP.BENCH - 22, 200, 22, 6); c.fill();
-    g = c.createLinearGradient(BP.PX - 9, 0, BP.PX + 9, 0);
-    g.addColorStop(0, '#8a7446'); g.addColorStop(0.5, '#e0c78a'); g.addColorStop(1, '#7a6440');
-    c.fillStyle = g; c.fillRect(BP.PX - 9, BP.PY, 18, BP.BENCH - 22 - BP.PY);
-    /* 刻度板 */
-    c.save();
-    c.fillStyle = '#ece6d4';
-    c.beginPath(); c.arc(BP.PX, BP.PY, 172, Math.PI / 2 - 0.26, Math.PI / 2 + 0.26); c.arc(BP.PX, BP.PY, 140, Math.PI / 2 + 0.26, Math.PI / 2 - 0.26, true); c.closePath(); c.fill();
-    c.strokeStyle = '#23332e'; c.lineWidth = 2;
-    for (let k = -5; k <= 5; k++) {
-      const a = Math.PI / 2 + k * 0.045, r1 = k === 0 ? 146 : 156;
-      c.beginPath(); c.moveTo(BP.PX + Math.cos(a) * r1, BP.PY + Math.sin(a) * r1); c.lineTo(BP.PX + Math.cos(a) * 168, BP.PY + Math.sin(a) * 168); c.stroke();
-    }
-    c.restore();
-    /* 指針（跟著橫桿一起轉） */
-    c.strokeStyle = '#ff6b61'; c.lineWidth = 4; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(BP.PX, BP.PY); c.lineTo(BP.PX + sn * 166, BP.PY + cs * 166); c.stroke();
-    /* 橫桿 */
-    c.save(); c.translate(BP.PX, BP.PY); c.rotate(-th);
-    g = c.createLinearGradient(0, -7, 0, 7);
-    g.addColorStop(0, '#f0d99a'); g.addColorStop(0.5, '#c9a95e'); g.addColorStop(1, '#8a7040');
-    c.fillStyle = g; e_rr(c, -BP.ARM - 8, -6, BP.ARM * 2 + 16, 12, 5); c.fill();
-    c.restore();
-    c.fillStyle = '#e0c78a'; c.beginPath(); c.arc(BP.PX, BP.PY, 12, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#6d5a3a'; c.beginPath(); c.arc(BP.PX, BP.PY, 4, 0, Math.PI * 2); c.fill();
-
+    /* 桌面陰影：底座＋兩個秤盤投下的淡影 */
+    ChemGlass.shadow(c, BP.PX, BP.BENCH + 14, 330, 1);
+    ChemGlass.shadow(c, L.x, BP.BENCH + 12, 170, 0.35 + (L.y - BP.PY) * 0.004);
+    ChemGlass.shadow(c, R.x, BP.BENCH + 12, 170, 0.35 + (R.y - BP.PY) * 0.004);
+    balStand(c);
+    balDial(c);
+    balPanBack(c, L); balPanBack(c, R);
+    balBeam(c, th);
     balPan(c, L, true, P, t);
     balPan(c, R, false, P, t);
     balMatch(c, L, P, t);
     balParticles(c, dt);
+    balLabels(c, L, R, P, t);
+  }
 
+  /* ── 底座（兩層圓盤）＋立柱＋頂端叉架 ── */
+  function balDisc(c, x, yTop, rx, ry, hgt, side, top) {
+    let g = c.createLinearGradient(x - rx, 0, x + rx, 0);
+    g.addColorStop(0, side[0]); g.addColorStop(0.26, side[1]); g.addColorStop(0.5, side[2]); g.addColorStop(1, side[0]);
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(x - rx, yTop); c.lineTo(x - rx, yTop + hgt);
+    c.ellipse(x, yTop + hgt, rx, ry, 0, Math.PI, 0, true);
+    c.lineTo(x + rx, yTop); c.closePath(); c.fill();
+    g = c.createLinearGradient(x - rx, yTop - ry, x + rx * 0.6, yTop + ry);
+    g.addColorStop(0, top[0]); g.addColorStop(1, top[1]);
+    c.fillStyle = g; c.beginPath(); c.ellipse(x, yTop, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(255,240,205,0.45)'; c.lineWidth = 1.5;
+    c.beginPath(); c.ellipse(x, yTop, rx - 1, ry - 0.5, 0, 0.1, Math.PI - 0.1); c.stroke();
+  }
+  function balBrassH(c, x0, x1) {
+    const g = c.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, '#6b5226'); g.addColorStop(0.28, '#f6dc96'); g.addColorStop(0.45, '#cfa955'); g.addColorStop(0.8, '#9a7838'); g.addColorStop(1, '#5c4520');
+    return g;
+  }
+  function balStand(c) {
+    const X = BP.PX, base = BP.BENCH + 14;
+    balDisc(c, X, base - 32, 132, 16, 16, ['#1d2a26', '#5a6d66', '#34433e'], ['#4a5b55', '#26332f']);
+    /* 調水平螺絲 */
+    [-104, 104].forEach(dx => {
+      c.fillStyle = balBrassH(c, X + dx - 7, X + dx + 7);
+      e_rr(c, X + dx - 7, base - 12, 14, 9, 3); c.fill();
+    });
+    balDisc(c, X, base - 46, 62, 9, 12, ['#6b5226', '#f2d58c', '#b8913f'], ['#f0d68e', '#a07c37']);
+    /* 立柱 */
+    const top = BP.PY - 4, bot = base - 46;
+    c.fillStyle = balBrassH(c, X - 10, X + 10); c.fillRect(X - 10, top, 20, bot - top);
+    [bot - 8, BP.PY + 70].forEach(y => {           /* 套環 */
+      c.fillStyle = balBrassH(c, X - 14, X + 14); c.fillRect(X - 14, y - 5, 28, 10);
+      c.fillStyle = '#f7e2a4'; c.beginPath(); c.ellipse(X, y - 5, 14, 3, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(70,52,20,0.6)'; c.lineWidth = 1; c.beginPath(); c.ellipse(X, y + 5, 14, 3, 0, 0, Math.PI); c.stroke();
+    });
+    /* 叉架（刀口座） */
+    c.fillStyle = balBrassH(c, X - 20, X + 20); e_rr(c, X - 20, BP.PY - 14, 40, 40, 5); c.fill();
+    c.fillStyle = 'rgba(40,28,10,0.55)'; c.fillRect(X - 8, BP.PY - 14, 16, 22);
+  }
+  /* ── 指針刻度盤 ── */
+  function balDial(c) {
+    const X = BP.PX, Y = BP.PY, a0 = Math.PI / 2 - 0.3, a1 = Math.PI / 2 + 0.3;
+    const arc = (dx, dy) => { c.beginPath(); c.arc(X + dx, Y + dy, 176, a0, a1); c.arc(X + dx, Y + dy, 142, a1, a0, true); c.closePath(); };
+    c.fillStyle = 'rgba(6,16,12,0.45)'; arc(3, 4); c.fill();
+    const g = c.createLinearGradient(0, Y + 140, 0, Y + 178);
+    g.addColorStop(0, '#fbf7ea'); g.addColorStop(1, '#d9d0b6');
+    c.fillStyle = g; arc(0, 0); c.fill();
+    c.strokeStyle = '#a5823d'; c.lineWidth = 2.5; arc(0, 0); c.stroke();
+    for (let k = -6; k <= 6; k++) {
+      const a = Math.PI / 2 + k * 0.045, r1 = k === 0 ? 146 : (k % 2 ? 160 : 154);
+      c.strokeStyle = '#2c3a35'; c.lineWidth = k === 0 ? 3.4 : 1.8;
+      c.beginPath(); c.moveTo(X + Math.cos(a) * r1, Y + Math.sin(a) * r1); c.lineTo(X + Math.cos(a) * 172, Y + Math.sin(a) * 172); c.stroke();
+    }
+  }
+  /* ── 橫樑＋指針（跟著一起轉） ── */
+  function balBeam(c, th) {
+    const A = BP.ARM;
+    c.save(); c.translate(BP.PX, BP.PY); c.rotate(-th);
+    /* 指針：鋼針、針尖珊瑚紅 */
+    let g = c.createLinearGradient(-3, 0, 3, 0);
+    g.addColorStop(0, '#6f777c'); g.addColorStop(0.4, '#f1f4f5'); g.addColorStop(1, '#5d6569');
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(-4, 10); c.lineTo(4, 10); c.lineTo(1.2, 150); c.lineTo(-1.2, 150); c.closePath(); c.fill();
+    c.fillStyle = '#ff6b4a'; c.beginPath(); c.moveTo(-1.6, 148); c.lineTo(1.6, 148); c.lineTo(0, 170); c.closePath(); c.fill();
+    /* 橫樑：中間粗兩端細的黃銅圓棒 */
+    g = c.createLinearGradient(0, -9, 0, 9);
+    g.addColorStop(0, '#fff0bd'); g.addColorStop(0.28, '#e9c877'); g.addColorStop(0.6, '#b38b3f'); g.addColorStop(1, '#5f4720');
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(-A - 4, -4.5); c.lineTo(0, -9); c.lineTo(A + 4, -4.5);
+    c.arc(A + 4, 0, 4.5, -Math.PI / 2, Math.PI / 2); c.lineTo(0, 9); c.lineTo(-A - 4, 4.5);
+    c.arc(-A - 4, 0, 4.5, Math.PI / 2, Math.PI * 1.5); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(255,250,225,0.75)'; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(-A, -2.6); c.lineTo(0, -5.5); c.lineTo(A, -2.6); c.stroke();
+    /* 兩端掛鉤座 */
+    [-A, A].forEach(x => {
+      c.fillStyle = balBrassH(c, x - 7, x + 7); c.beginPath(); c.arc(x, 0, 7, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#4a3818'; c.beginPath(); c.arc(x, 0, 2.6, 0, Math.PI * 2); c.fill();
+    });
+    c.restore();
+    /* 中心刀口蓋 */
+    g = c.createRadialGradient(BP.PX - 4, BP.PY - 5, 1, BP.PX, BP.PY, 14);
+    g.addColorStop(0, '#fff3c8'); g.addColorStop(0.5, '#d8b263'); g.addColorStop(1, '#7a5c26');
+    c.fillStyle = g; c.beginPath(); c.arc(BP.PX, BP.PY, 13, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#5a4219'; c.beginPath(); c.arc(BP.PX, BP.PY, 3.5, 0, Math.PI * 2); c.fill();
+  }
+  /* ── 秤盤：掛鉤＋三條吊線（兩條在後、一條在前）＋淺碟 ── */
+  const BAL_STR = [Math.PI * 7 / 6, Math.PI * 11 / 6, Math.PI / 2];
+  function balStrings(c, H, list) {
+    const x = H.x, y = H.y + BP.HANG, hy = H.y + 20;
+    c.strokeStyle = 'rgba(214,222,226,0.9)'; c.lineWidth = 1.4;
+    list.forEach(a => { c.beginPath(); c.moveTo(x, hy); c.lineTo(x + Math.cos(a) * (BP.RX - 3), y + Math.sin(a) * (BP.RY - 1)); c.stroke(); });
+  }
+  function balPanBack(c, H) {
+    /* S 形掛鉤 */
+    c.strokeStyle = '#c9a95e'; c.lineWidth = 2.4; c.lineCap = 'round';
+    c.beginPath(); c.arc(H.x, H.y + 5, 4, -Math.PI / 2, Math.PI / 2); c.arc(H.x, H.y + 15, 5, -Math.PI / 2, Math.PI / 2, true); c.stroke();
+    balStrings(c, H, BAL_STR.slice(0, 2));
+  }
+  function balPan(c, H, left, P, t) {
+    const x = H.x, y = H.y + BP.HANG, RX = BP.RX, RY = BP.RY;
+    /* 碟身外側（看得到的是前半的下緣） */
+    let g = c.createLinearGradient(x - RX, 0, x + RX, 0);
+    g.addColorStop(0, '#4b5357'); g.addColorStop(0.28, '#eef2f3'); g.addColorStop(0.5, '#a3acb1'); g.addColorStop(1, '#465054');
+    c.fillStyle = g; c.beginPath(); c.ellipse(x, y + 2, RX, RY + 10, 0, 0, Math.PI); c.closePath(); c.fill();
+    /* 碟內 */
+    g = c.createRadialGradient(x + 12, y + 5, 4, x, y, RX);
+    g.addColorStop(0, '#e9ecee'); g.addColorStop(0.7, '#b4bcc0'); g.addColorStop(1, '#7c868b');
+    c.fillStyle = g; c.beginPath(); c.ellipse(x, y, RX, RY, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(40,52,56,0.55)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y + 1, RX - 3, RY - 2, 0, Math.PI, Math.PI * 2); c.stroke();
+    /* 樣品 */
+    const q = left ? P.q : 0, burning = left && P.q > 0;
+    if (BAL.s === 'paper') balPaper(c, x, y, q, burning, t);
+    else balWool(c, x, y, q, burning, t, left);
+    /* 前緣 */
+    c.strokeStyle = 'rgba(248,251,252,0.95)'; c.lineWidth = 2.6;
+    c.beginPath(); c.ellipse(x, y, RX, RY, 0, 0.05, Math.PI - 0.05); c.stroke();
+    c.strokeStyle = 'rgba(60,70,74,0.7)'; c.lineWidth = 1;
+    c.beginPath(); c.ellipse(x, y + 2, RX, RY, 0, 0.15, Math.PI - 0.15); c.stroke();
+    balStrings(c, H, BAL_STR.slice(2));
+  }
+  /* ── 紙團：火焰沿邊蔓延，白→焦黃→焦黑、捲曲縮小，最後剩一小撮灰 ── */
+  function balPaper(c, x, y, q, burning, t) {
+    const base = y + 5;
+    const uf = burning ? -1.15 + 2.6 * q : -9;                    /* 燃燒前緣（-1 左緣 → 1 右緣） */
+    const shrink = burning ? 1 - 0.62 * balSmooth(labClamp((q - 0.2) / 0.68, 0, 1)) : 1;
+    const ash = burning ? balSmooth(labClamp((q - 0.8) / 0.18, 0, 1)) : 0;
+    const RXw = 44 * shrink, RYw = 22 * shrink, cx = x, cy = base - RYw;
+    /* 灰 */
+    if (ash > 0) {
+      c.save(); c.globalAlpha = ash;
+      [[-12, 0, 13, 4.5, '#6f6c66'], [6, -1, 14, 5, '#86837b'], [16, 1, 8, 3, '#5d5a55'], [-2, -3, 9, 3.5, '#a29f97']].forEach(([dx, dy, a, b, col]) => {
+        c.fillStyle = col; c.beginPath(); c.ellipse(x + dx, base - 3 + dy, a, b, 0, 0, Math.PI * 2); c.fill();
+      });
+      c.fillStyle = '#d6d3ca'; [[-8, -4], [3, -6], [12, -3], [-15, -1]].forEach(([dx, dy]) => { c.beginPath(); c.arc(x + dx, base - 3 + dy, 1.4, 0, Math.PI * 2); c.fill(); });
+      c.fillStyle = '#2d2926'; c.beginPath(); c.ellipse(x - 4, base - 6, 5, 2, 0.4, 0, Math.PI * 2); c.fill();
+      c.restore();
+      if (ash >= 1) return;
+    }
+    c.save(); c.globalAlpha = 1 - ash;
+    const N = BAL_WAD.length, pts = [];
+    for (let i = 0; i < N; i++) {
+      const a = i / N * Math.PI * 2, ux = Math.cos(a);
+      const b = burning ? labClamp((uf - ux) / 0.9, 0, 1) : 0;
+      const r = BAL_WAD[i] * (1 - 0.32 * b + 0.14 * b * Math.sin(i * 2.3 + 1)) * (1 - 0.35 * ash);
+      pts.push([cx + ux * RXw * r, cy + Math.sin(a) * RYw * r]);
+    }
+    const path = () => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); };
+    let g = c.createRadialGradient(cx - RXw * 0.3, cy - RYw * 0.45, 2, cx, cy, RXw * 1.1);
+    g.addColorStop(0, '#fffdf6'); g.addColorStop(0.6, '#ebe4d2'); g.addColorStop(1, '#b9b09a');
+    c.fillStyle = g; path(); c.fill();
+    c.save(); path(); c.clip();
+    c.lineWidth = 1.2;
+    BAL_CREASE.forEach(([a, b, d, e, f, h]) => {
+      c.strokeStyle = 'rgba(150,138,112,0.4)';
+      c.beginPath(); c.moveTo(cx + a * RXw, cy + b * RYw); c.lineTo(cx + d * RXw, cy + e * RYw); c.lineTo(cx + f * RXw, cy + h * RYw); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,0.55)';
+      c.beginPath(); c.moveTo(cx + a * RXw, cy + b * RYw - 1.2); c.lineTo(cx + d * RXw, cy + e * RYw - 1.2); c.stroke();
+    });
+    if (burning) {
+      /* 焦痕：前緣後面依序 焦黑 → 焦褐 → 焦黃 */
+      const x0 = cx - RXw * 1.2, x1 = cx + RXw * 1.2, f = (uf + 1.2) / 2.4;
+      g = c.createLinearGradient(x0, 0, x1, 0);
+      const stops = [[0, 'rgba(30,26,23,1)'], [f - 0.24, 'rgba(38,32,28,1)'], [f - 0.11, 'rgba(92,60,32,1)'], [f - 0.04, 'rgba(196,146,70,0.95)'], [f, 'rgba(232,204,140,0.55)'], [f + 0.06, 'rgba(240,226,190,0)'], [1, 'rgba(240,226,190,0)']];
+      let last = 0;
+      stops.forEach(([o, col]) => { last = Math.max(last, labClamp(o, 0, 1)); g.addColorStop(last, col); });
+      c.fillStyle = g; c.fillRect(x0, cy - RYw * 1.5, x1 - x0, RYw * 3);
+      /* 黑灰上殘留的紅色餘燼 */
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 9; i++) {
+        const u = -0.9 + i * 0.22, ex = cx + u * RXw * 0.85, ey = cy + Math.sin(i * 2.1) * RYw * 0.5;
+        const life = labClamp((uf - u) / 0.3, 0, 1) * (1 - labClamp((uf - u - 0.4) / 0.8, 0, 1));
+        if (life > 0) balBlob(c, '#ff5a1e', ex, ey, 5, 4, life * (0.5 + 0.4 * Math.sin(t * 9 + i * 1.7)));
+      }
+      /* 前緣發光線 */
+      const fx = cx + uf * RXw;
+      if (uf > -1.05 && uf < 1.05) for (let k = -2; k <= 2; k++) balBlob(c, '#ffb347', fx + Math.sin(t * 11 + k) * 2, cy + k * RYw * 0.35, 7, 9, 0.55);
+      c.globalCompositeOperation = 'source-over';
+    }
+    c.restore();
+    c.strokeStyle = burning && uf > 0.6 ? 'rgba(30,26,23,0.6)' : 'rgba(150,138,112,0.55)'; c.lineWidth = 1; path(); c.stroke();
+    c.restore();
+    if (!burning) return;
+    /* 火焰：沿著燒到的那一段邊緣 */
+    const k2 = labClamp(q / 0.06, 0, 1) * (1 - labClamp((q - 0.66) / 0.2, 0, 1));
+    const topY = u => cy - RYw * 0.92 * Math.sqrt(Math.max(0, 1 - u * u));
+    for (let j = 0; j < 5; j++) {
+      const u = labClamp(uf, -0.95, 0.95) - j * 0.26;
+      if (u < -0.98) continue;
+      const kk = k2 * (j === 0 ? 0.8 : 1 - j * 0.12);
+      balFlame(c, cx + u * RXw, topY(u) + 4, 54 + 12 * Math.sin(j * 1.9), 13, kk, t, j * 1.7 + 0.4);
+    }
+    /* 熱氣上升（扭動的淡線） */
+    if (k2 > 0.05) {
+      c.save(); c.strokeStyle = `rgba(255,236,200,${0.14 * k2})`; c.lineWidth = 2;
+      for (let j = 0; j < 3; j++) {
+        const hx = cx - 18 + j * 18 + uf * 8;
+        c.beginPath();
+        for (let s = 0; s <= 10; s++) { const yy = cy - 60 - s * 9; const xx = hx + Math.sin(s * 0.9 - t * 6 + j) * (3 + s * 0.6); s ? c.lineTo(xx, yy) : c.moveTo(xx, yy); }
+        c.stroke();
+      }
+      c.restore();
+    }
+    /* 煙（二氧化碳＋水蒸氣跑進空氣；畫成灰白煙） */
+    const rate = (k2 > 0.05 ? 16 * k2 : 0) + (q > 0.6 && q < 0.98 ? 3 : 0);
+    if (Math.random() < rate * (BAL.dtS || 0.016)) {
+      const u = labClamp(uf, -0.9, 0.9) - Math.random() * 0.5;
+      BAL.sm.push({ x: cx + u * RXw, y: topY(u) - 30, vx: 6 + Math.random() * 10, vy: -42 - Math.random() * 22, r: 9 + Math.random() * 6, life: 0, max: 2.6 + Math.random(), col: Math.random() < 0.5 ? '#d8d5cc' : '#b9b6ae' });
+    }
+  }
+  /* ── 鋼絲絨：細鐵絲團；點燃後紅熱火星沿細絲蔓延，燒完變暗灰黑（氧化鐵） ── */
+  function balWool(c, x, y, q, burning, t, left) {
+    const base = y + 5;
+    const front = (q - 0.06) / 0.6;                  /* 0～1：紅熱前緣走到哪 */
+    const done = burning ? balSmooth(labClamp(q / 0.95, 0, 1)) : 0;
+    if (left) BAL.wc = { x: x - 52 + labClamp(front, 0, 1) * 104, y: base - 22 };
+    /* 底下一層淡淡的「團」，看起來有份量 */
+    const mass = burning ? balMixHex('#8d959a', '#3b3633', done) : '#8d959a';
+    balBlob(c, mass, x, base - 21, 56, 25, 0.55);
+    c.save(); c.lineCap = 'round';
+    const hot = [];
+    BAL_WOOL.forEach(s => {
+      const sx = x + s.x, sy = base + s.y;
+      const hgt = burning ? labClamp((q - s.ig) / 0.05, 0, 1) : 0;
+      const cool = burning ? labClamp((q - s.ig - 0.05) / 0.22, 0, 1) : 0;
+      const baseCol = s.hi ? '#eef1f3' : balMixHex('#6d757b', '#c9cfd3', s.z);
+      const ox = s.hi ? '#55504c' : balMixHex('#2b2826', '#45403c', s.z);
+      c.strokeStyle = balMixHex(baseCol, ox, hgt); c.lineWidth = s.w;
+      c.beginPath(); c.ellipse(sx, sy, s.rx, s.ry, s.rot, s.a0, s.a0 + s.sw); c.stroke();
+      const glow = hgt * (1 - cool);
+      if (glow > 0.03) hot.push([s, sx, sy, glow]);
+    });
+    if (hot.length) {
+      c.globalCompositeOperation = 'lighter';
+      const fx = x - 52 + labClamp(front, 0, 1) * 104;
+      balBlob(c, '#ff6a1a', fx, base - 22, 46, 34, 0.32 * labClamp(hot.length / 25, 0, 1));
+      hot.forEach(([s, sx, sy, gl]) => {
+        c.strokeStyle = `rgba(255,110,30,${0.85 * gl})`; c.lineWidth = s.w + 1.6;
+        c.beginPath(); c.ellipse(sx, sy, s.rx, s.ry, s.rot, s.a0, s.a0 + s.sw); c.stroke();
+        if (gl > 0.45) {
+          c.strokeStyle = `rgba(255,226,150,${gl})`; c.lineWidth = s.w * 0.8;
+          c.beginPath(); c.ellipse(sx, sy, s.rx, s.ry, s.rot, s.a0, s.a0 + s.sw); c.stroke();
+        }
+      });
+      c.globalCompositeOperation = 'source-over';
+      /* 迸出小火星 */
+      const dt = BAL.dtS || 0.016;
+      let nSp = 45 * dt * labClamp(hot.length / 12, 0.3, 1);
+      while (nSp > 0) {
+        if (Math.random() < nSp) {
+          const [s, sx, sy] = hot[Math.floor(Math.random() * hot.length)];
+          const a = s.a0 + s.sw * Math.random();
+          BAL.sp.push({ x: sx + Math.cos(a) * s.rx * 0.8, y: sy + Math.sin(a) * s.ry * 0.8, vx: (Math.random() - 0.5) * 170, vy: -50 - Math.random() * 170, life: 0.3 + Math.random() * 0.45 });
+        }
+        nSp -= 1;
+      }
+    }
+    c.restore();
+    /* 空氣中的氧分子被吸向紅熱的鋼絲絨 */
+    if (left && burning && q > 0.03 && q < 0.92 && Math.random() < 7 * (BAL.dtS || 0.016)) {
+      const a = -Math.PI * (0.08 + 0.84 * Math.random()), Rr = 150 + Math.random() * 70;
+      BAL.ox.push({ x: labClamp(x + Math.cos(a) * Rr * 1.2, 16, BP.W - 16), y: base - 22 + Math.sin(a) * Rr * 0.85, age: 0, rot: Math.random() * 3, dx: (Math.random() - 0.5) * 60 });
+    }
+  }
+  function balO2(c, x, y, rot, a) {
+    const dx = Math.cos(rot) * 4.6, dy = Math.sin(rot) * 4.6;
+    c.globalAlpha = a;
+    [[-dx, -dy], [dx, dy]].forEach(([ox, oy]) => {
+      const g = c.createRadialGradient(x + ox - 2, y + oy - 2, 0.5, x + ox, y + oy, 6.5);
+      g.addColorStop(0, '#e6faff'); g.addColorStop(0.45, '#4dd2ff'); g.addColorStop(1, '#1a7fa6');
+      c.fillStyle = g; c.beginPath(); c.arc(x + ox, y + oy, 6.5, 0, Math.PI * 2); c.fill();
+    });
+    c.globalAlpha = 1;
+  }
+  /* ── 長火柴：從畫面左下方沿著自己的方向伸進來，點到左盤樣品的左緣後退出 ── */
+  function balMatch(c, L, P, t) {
+    if (P.m < 0 || P.m >= 1) return;
+    const panY = L.y + BP.HANG;
+    const tx = L.x - (BAL.s === 'paper' ? 42 : 50), ty = panY - (BAL.s === 'paper' ? 14 : 16);
+    const k = P.m < 0.5 ? labEase(P.m / 0.5) : 1 - labEase((P.m - 0.5) / 0.5);
+    const dx = -0.963, dy = 0.27, off = (1 - k) * 330;
+    const hx = tx + dx * off, hy = ty + dy * off, ex = hx + dx * 300, ey = hy + dy * 300;
+    c.save(); c.lineCap = 'round';
+    c.strokeStyle = '#9c7848'; c.lineWidth = 8; c.beginPath(); c.moveTo(hx, hy); c.lineTo(ex, ey); c.stroke();
+    c.strokeStyle = '#e3c590'; c.lineWidth = 4; c.beginPath(); c.moveTo(hx - dy * 1.5, hy - 1.5); c.lineTo(ex - dy * 1.5, ey - 1.5); c.stroke();
+    c.strokeStyle = 'rgba(60,40,20,0.5)'; c.lineWidth = 3; c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + dx * 26, hy + dy * 26); c.stroke();
+    c.translate(hx, hy); c.rotate(Math.atan2(dy, dx));
+    c.fillStyle = '#3a2620'; c.beginPath(); c.ellipse(-2, 0, 9, 6, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,140,80,0.5)'; c.beginPath(); c.ellipse(-3, -2, 4, 2, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+    balFlame(c, hx + 1, hy + 2, 34, 9, 1, t, 2.2);
+    if (Math.abs(P.m - 0.5) < 0.08) { c.save(); c.globalCompositeOperation = 'lighter'; balBlob(c, '#ffcc66', tx, ty - 6, 34, 30, 0.5 * (1 - Math.abs(P.m - 0.5) / 0.08)); c.restore(); }
+  }
+  function balParticles(c, dt) {
+    BAL.dtS = dt;
+    /* 煙 */
+    for (let i = BAL.sm.length - 1; i >= 0; i--) {
+      const s = BAL.sm[i]; s.life += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.r += 13 * dt; s.vy *= 1 - 0.25 * dt;
+      if (s.life > s.max || s.y < -40) { BAL.sm.splice(i, 1); continue; }
+      const a = 0.42 * Math.min(1, s.life / 0.3) * (1 - s.life / s.max);
+      balBlob(c, s.col, s.x + Math.sin(s.life * 2 + i) * 6, s.y, s.r, s.r * 0.9, a);
+    }
+    c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    /* 火星 */
+    for (let i = BAL.sp.length - 1; i >= 0; i--) {
+      const s = BAL.sp[i], px = s.x, py = s.y;
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 420 * dt; s.life -= dt;
+      if (s.life <= 0) { BAL.sp.splice(i, 1); continue; }
+      const a = Math.min(1, s.life * 2.2);
+      c.strokeStyle = `rgba(255,200,110,${a})`; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(px - s.vx * 0.02, py - s.vy * 0.02); c.lineTo(s.x, s.y); c.stroke();
+    }
+    /* 氧分子撞上鋼絲絨的小閃光 */
+    for (let i = BAL.fl.length - 1; i >= 0; i--) {
+      const f = BAL.fl[i]; f.life -= dt;
+      if (f.life <= 0) { BAL.fl.splice(i, 1); continue; }
+      balBlob(c, '#7fe3ff', f.x, f.y, 14, 14, f.life * 2);
+    }
+    c.restore();
+    /* 氧分子：被吸向紅熱的前緣，越靠近越快 */
+    for (let i = BAL.ox.length - 1; i >= 0; i--) {
+      const o = BAL.ox[i], w = BAL.wc; o.age += dt; o.rot += dt * 1.5;
+      if (!w) { BAL.ox.splice(i, 1); continue; }
+      const tx = w.x + o.dx * Math.max(0, 1 - o.age), ty = w.y, ddx = tx - o.x, ddy = ty - o.y, d = Math.hypot(ddx, ddy);
+      const sp = 60 + 220 * Math.min(1, o.age / 1.2);
+      if (d < 16) { BAL.ox.splice(i, 1); BAL.fl.push({ x: o.x, y: o.y, life: 0.3 }); continue; }
+      o.x += ddx / d * Math.min(d, sp * dt); o.y += ddy / d * Math.min(d, sp * dt);
+      balO2(c, o.x, o.y, o.rot, Math.min(1, o.age / 0.3) * 0.95);
+    }
+  }
+  /* ── 畫布文字：提醒點哪一盤、煙／氧的說明、結果標籤、盤名 ── */
+  function balTag(c, s, x, y, col, a) {
+    if (a <= 0) return;
+    c.save(); c.globalAlpha = a;
+    e_plate(c, s, x, y, 22, 'center', 7);
+    c.strokeStyle = col; c.lineWidth = 2;
+    const w = e_w(c, s, 22); e_rr(c, x - w / 2 - 7, y - 22 * 0.86 - 3.5, w + 14, 22 * 1.15 + 7, 6); c.stroke();
+    e_txt(c, s, x, y, col, 22, 'center');
+    c.restore();
+  }
+  function balLabels(c, L, R, P, t) {
+    const yL = L.y + BP.HANG, yR = R.y + BP.HANG;
     /* 還沒點火：左盤外圈閃一閃，提醒「燒的是這一盤」 */
     if (BAL.t0 === null) {
       const a = 0.45 + 0.4 * Math.sin(t * 4);
       c.save(); c.setLineDash([9, 7]); c.lineDashOffset = -t * 30;
       c.strokeStyle = `rgba(255,224,102,${a})`; c.lineWidth = 3;
-      e_rr(c, L.x - 100, L.y + BP.HANG - 84, 200, 116, 14); c.stroke();
+      c.beginPath(); c.ellipse(L.x, yL - 12, 104, 54, 0, 0, Math.PI * 2); c.stroke();
       c.restore();
     }
-    e_txt(c, tr('左盤：點火燃燒', 'Left pan: burned'), L.x < 330 ? 230 : L.x, BP.BENCH + 42, '#ffe066', 20, 'center');
-    e_txt(c, tr('右盤：不點火（對照）', 'Right pan: not burned (control)'), 730, BP.BENCH + 42, '#cfdad5', 20, 'center');
-  }
-  function balPan(c, H, left, P, t) {
-    const y = H.y + BP.HANG, x = H.x;
-    c.strokeStyle = 'rgba(214,218,221,0.85)'; c.lineWidth = 1.6;
-    [[-78, 0], [78, 0], [-30, 2], [30, 2]].forEach(([dx]) => { c.beginPath(); c.moveTo(H.x, H.y + 6); c.lineTo(x + dx, y); c.stroke(); });
-    c.fillStyle = '#c9cdd1'; c.beginPath(); c.arc(H.x, H.y + 6, 5, 0, Math.PI * 2); c.fill();
-    /* 樣品 */
-    const q = left ? P.q : 0, burning = left && P.q > 0;
-    if (BAL.s === 'paper') balPaper(c, x, y, q, burning, t, left);
-    else balWool(c, x, y, q, burning, t, left);
-    /* 盤子（畫在樣品前面，樣品像是坐在盤裡） */
-    const g = c.createLinearGradient(0, y - 4, 0, y + 18);
-    g.addColorStop(0, '#e3e6e8'); g.addColorStop(1, '#8f989d');
-    c.fillStyle = g;
-    c.beginPath(); c.moveTo(x - 86, y); c.quadraticCurveTo(x, y + 30, x + 86, y); c.lineTo(x + 82, y - 3); c.lineTo(x - 82, y - 3); c.closePath(); c.fill();
-  }
-  function balPaper(c, x, y, q, burning, t, left) {
-    const k = burning ? Math.max(0.22, 1 - 0.82 * q) : 1;
-    const cx = x, cy = y - 20 * k - 2, rx = 44 * k, ry = 24 * k;
-    if (q >= 0.98 && burning) {
-      c.fillStyle = '#6b6b66';
-      [[-16, 0, 11, 4], [4, -2, 13, 5], [18, 1, 8, 3], [-4, 2, 9, 3]].forEach(([dx, dy, a, b]) => { c.beginPath(); c.ellipse(x + dx, y - 3 + dy, a, b, 0, 0, Math.PI * 2); c.fill(); });
-      return;
+    /* 燃燒中／燒完：說明到底是什麼跑掉、什麼加上去 */
+    if (P.q > 0.12) {
+      const a = labClamp((P.q - 0.12) / 0.15, 0, 1);
+      if (BAL.s === 'paper') balTag(c, tr('↑ 二氧化碳＋水蒸氣（跑進空氣）', '↑ CO₂ + water vapor (escape into the air)'), 300, 40, '#dfe8e4', a);
+      else balTag(c, tr('O₂ 氧氣結合上去 ↓', 'O₂ from the air joins the iron ↓'), 290, 40, '#4dd2ff', a);
     }
-    c.beginPath();
-    BAL_WAD.forEach((f, i) => {
-      const a = i / BAL_WAD.length * Math.PI * 2;
-      const px = cx + Math.cos(a) * rx * f, py = cy + Math.sin(a) * ry * f;
-      i ? c.lineTo(px, py) : c.moveTo(px, py);
-    });
-    c.closePath();
-    c.fillStyle = burning ? labMix('#f1ece0', q < 0.5 ? '#2a2420' : '#55524d', Math.min(1, q * 1.8)) : '#f1ece0';
-    c.fill();
-    c.strokeStyle = 'rgba(160,150,130,0.7)'; c.lineWidth = 1.2;
-    c.beginPath(); c.moveTo(cx - rx * 0.6, cy - ry * 0.2); c.lineTo(cx - rx * 0.1, cy + ry * 0.3); c.lineTo(cx + rx * 0.5, cy - ry * 0.3); c.stroke();
-    if (burning && q < 0.95) {
-      const k2 = Math.sin(Math.PI * Math.min(1, q * 1.15));
-      for (let i = 0; i < 4; i++) labFlame(c, cx - rx * 0.6 + i * rx * 0.4, cy - ry * 0.3, 44, 12, [255, 160, 50], [255, 235, 160], k2 * (0.7 + 0.3 * Math.sin(i * 2 + t * 3)), t, i * 1.7);
-      if (Math.random() < 0.5) BAL.sm.push({ x: cx + (Math.random() - 0.5) * rx, y: cy - 30, vy: -1 - Math.random(), r: 8 + Math.random() * 6, life: 0, max: 2.4, col: '#8d8d88' });
+    /* 結果 */
+    if (BAL.done) {
+      const a = labClamp((t - BAL.doneT) / 0.4, 0, 1);
+      if (BAL.s === 'paper') balTag(c, tr('變輕 ↑', 'Lighter ↑'), L.x, yL - 66, '#4dd2ff', a);
+      else balTag(c, tr('變重 ↓', 'Heavier ↓'), L.x, yL - 70, '#ff8040', a);
+      balTag(c, tr('沒燒（不變）', 'Not burned (unchanged)'), R.x, yR - 70, '#cfdad5', a);
     }
-  }
-  function balWool(c, x, y, q, burning, t, left) {
-    const cx = x, cy = y - 28, front = cx - 56 + q * 118;
-    c.save(); c.lineCap = 'round';
-    BAL_WOOL.forEach(s => {
-      const sx = cx + s.x, sy = cy + s.y;
-      let col = s.hi ? '#e3e6e8' : '#aeb4ba';
-      if (burning) {
-        if (sx < front - 14) col = s.hi ? '#4a4f5a' : '#33373f';
-        else if (sx < front + 6) col = '#ff9a3c';
-      }
-      c.strokeStyle = col; c.lineWidth = s.hi ? 1 : 1.5;
-      c.beginPath(); c.arc(sx, sy, s.rad, s.a0, s.a0 + s.sw); c.stroke();
-    });
-    c.restore();
-    if (burning && q > 0 && q < 1) {
-      c.save(); c.globalCompositeOperation = 'lighter';
-      for (let k = 0; k < 5; k++) labBlob(c, '#ff7a1a', front + (Math.random() - 0.5) * 10, cy + (k - 2) * 9, 14, 0.5);
-      c.restore();
-      if (Math.random() < 0.8) BAL.sp.push({ x: front, y: cy + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.3) * 4, vy: -1.5 - Math.random() * 3, life: 1 });
-    }
-  }
-  function balMatch(c, L, P, t) {
-    if (P.m < 0 || P.m >= 1) return;
-    const tx = L.x - 30, ty = L.y + BP.HANG - 40;
-    let k = P.m < 0.5 ? labEase(P.m / 0.5) : 1 - labEase((P.m - 0.5) / 0.5);
-    const x = labLerp(tx - 170, tx, k), y = labLerp(ty - 150, ty, k);
-    c.strokeStyle = '#d8b27a'; c.lineWidth = 4; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(x, y); c.lineTo(x - 34, y - 30); c.stroke();
-    c.fillStyle = '#2b2522'; c.beginPath(); c.arc(x, y, 4.5, 0, Math.PI * 2); c.fill();
-    labFlame(c, x, y, 26, 7, [255, 170, 60], [255, 240, 190], 1, t, 2.2);
-  }
-  function balParticles(c, dt) {
-    const k = labClamp(dt * 60, 0, 3);
-    for (let i = BAL.sm.length - 1; i >= 0; i--) {
-      const s = BAL.sm[i]; s.life += dt; s.y += s.vy * k; s.r += 0.3 * k;
-      if (s.life > s.max) { BAL.sm.splice(i, 1); continue; }
-      labBlob(c, s.col, s.x + Math.sin(s.life * 2) * 6, s.y, s.r, 0.35 * (1 - s.life / s.max));
-    }
-    c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
-    for (let i = BAL.sp.length - 1; i >= 0; i--) {
-      const s = BAL.sp[i], px = s.x, py = s.y;
-      s.x += s.vx * k; s.y += s.vy * k; s.vy += 0.25 * k; s.life -= 0.05 * k;
-      if (s.life <= 0) { BAL.sp.splice(i, 1); continue; }
-      c.strokeStyle = `rgba(255,190,90,${s.life})`; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(px, py); c.lineTo(s.x, s.y); c.stroke();
-    }
-    c.restore();
+    e_plate(c, tr('左盤：點火燃燒', 'Left pan: burned'), 230, 446, 22, 'center', 5);
+    e_txt(c, tr('左盤：點火燃燒', 'Left pan: burned'), 230, 446, '#ffe066', 22, 'center');
+    e_plate(c, tr('右盤：不點火（對照）', 'Right pan: not burned (control)'), 730, 446, 22, 'center', 5);
+    e_txt(c, tr('右盤：不點火（對照）', 'Right pan: not burned (control)'), 730, 446, '#cfdad5', 22, 'center');
   }
   function balHTML() {
     const st = document.getElementById('bal-status'); if (!st) return;
@@ -3283,6 +3610,8 @@
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { LAB_BG = null; v5Redraw(); });
   });
     </script>
+<script src="redox_1_tour_1207_v1.js?v=20261207-a"></script>
+<script src="assets/electrolyte_modes_1207_v1.js?v=20261207-a"></script>
 <script defer src="assets/biology/lesson_quiz_static_1026_v1.js?v=20261029-opt"></script>
 <script defer src="assets/quiz/quiz_redox_1_1028_v1.js?v=20261207-q2"></script>
 <script src="assets/pen_tool_1031_v1.js?v=20261102-p4" defer></script>
