@@ -114,7 +114,7 @@
         .mode-btn.active { background: var(--chalk-yellow); color: #0f2318; border: 3px solid var(--chalk-yellow); box-shadow: 0 0 20px rgba(253, 224, 71, 0.5); }
         .mode-hint { text-align: center; font-size: 18px; color: var(--chalk-green); margin: 0 0 14px 0; line-height: 1.6; }
         body.mode-student .teacher-box { display: none; }
-        body.mode-teacher .interactive-area { display: none; }
+        /* 老師講解：圖形與動畫都保留（2026-12-07 老師指出：密度的圖形是最重要的觀念，不能收起來），改成自動示範 */
 
         /* ===== 分頁：Hook 卡片式（主標鉤子＋副標概念，選中為實心黃底） ===== */
         .tabs {
@@ -296,7 +296,7 @@
         <button class="mode-btn active" id="modeStudent" type="button" onclick="setLessonMode('student')" data-zh="✋ 學生操作" data-en="✋ Student Lab">✋ 學生操作</button>
         <button class="mode-btn" id="modeTeacher" type="button" onclick="setLessonMode('teacher')" data-zh="👩🏻‍🏫 老師講解" data-en="👩🏻‍🏫 Teacher Notes">👩🏻‍🏫 老師講解</button>
     </div>
-    <p class="mode-hint" data-zh="學生操作：保留所有互動，講解收合。老師講解：收合操作區，只看講解重點。" data-en="Student Lab: keep every interaction, notes folded. Teacher Notes: hide the lab, show the key points.">學生操作：保留所有互動，講解收合。老師講解：收合操作區，只看講解重點。</p>
+    <p class="mode-hint" data-zh="學生操作：自己動手按每個圖形與實驗。老師講解：按下去就自動示範這個分頁的圖形與實驗，可暫停、從頭重播。" data-en="Student Lab: try every graph and experiment yourself. Teacher Notes: the tab demonstrates its graphs and experiments by itself; pause or replay any time.">學生操作：自己動手按每個圖形與實驗。老師講解：按下去就自動示範這個分頁的圖形與實驗，可暫停、從頭重播。</p>
 
     <!-- 分頁（Hook 卡片：主標是鉤子，副標是概念） -->
     <nav class="tabs" aria-label="分頁">
@@ -720,6 +720,63 @@
             document.body.classList.toggle('mode-teacher', mode === 'teacher');
             document.getElementById('modeStudent').classList.toggle('active', mode === 'student');
             document.getElementById('modeTeacher').classList.toggle('active', mode === 'teacher');
+            if (mode === 'teacher') d3TourStart(); else d3TourStop(true);
+        }
+
+        // --- 老師講解＝自動示範：用本頁原本的按鈕函式，一步接一步播放目前分頁的圖形與動畫（不顯示字幕） ---
+        const D3_TOUR = {
+            tab1: [[0, () => cutCube('origin')], [4500, () => cutCube('cut')], [11000, null]],
+            tab5: [[0, () => { expReset(); expSelectLiquid('water'); expSelectObject('wood'); expGuess('float'); expDrop(); }],
+                   [5000, () => { expReset(); expSelectObject('fe'); expGuess('sink'); expDrop(); }],
+                   [10000, () => { expReset(); expSelectObject('ice'); expGuess('float'); expDrop(); }],
+                   [15000, () => { expReset(); expSelectLiquid('honey'); expSelectObject('ice'); expGuess('float'); expDrop(); }],
+                   [20000, null]],
+            tab3: [[0, () => solveIron('reset')], [3500, () => solveIron('step1')], [8000, () => solveIron('step2')], [14000, null]],
+            tab4: [[0, () => drawMV('rule1')], [6000, () => drawMV('rule2')], [12000, () => drawMV('rule3')], [18000, null]]
+        };
+        const d3t = { id: null, tab: null, t: 0, last: 0, next: 0, paused: false };
+        function d3TourBar() {
+            let bar = document.getElementById('d3TeachBar');
+            if (!bar) {
+                bar = document.createElement('div'); bar.id = 'd3TeachBar'; bar.className = 'teach-bar';
+                bar.innerHTML = '<button type="button" class="teach-btn" id="d3Pause"></button><button type="button" class="teach-btn" id="d3Replay"></button><div class="teach-track"><div class="teach-fill" id="d3Fill"></div></div>';
+                bar.querySelector('#d3Pause').addEventListener('click', () => { d3t.paused = !d3t.paused; d3t.last = performance.now(); d3TourRender(); });
+                bar.querySelector('#d3Replay').addEventListener('click', () => d3TourStart());
+            }
+            const tab = document.querySelector('.tab-content.active');
+            const anchor = tab && tab.querySelector('.interactive-area');
+            if (anchor) anchor.parentNode.insertBefore(bar, anchor);
+            bar.style.display = anchor && D3_TOUR[d3t.tab] ? '' : 'none';
+            return bar;
+        }
+        function d3TourRender() {
+            const steps = D3_TOUR[d3t.tab]; if (!steps) return;
+            const total = steps[steps.length - 1][0];
+            document.getElementById('d3Pause').textContent = d3t.paused ? tr('▶ 繼續', '▶ Resume') : tr('⏸ 暫停', '⏸ Pause');
+            document.getElementById('d3Replay').textContent = tr('↺ 從頭重播', '↺ Replay');
+            document.getElementById('d3Fill').style.width = Math.min(100, d3t.t / total * 100).toFixed(1) + '%';
+        }
+        function d3TourStop(hide) {
+            if (d3t.id !== null) { clearInterval(d3t.id); d3t.id = null; }
+            if (hide) { const bar = document.getElementById('d3TeachBar'); if (bar) bar.style.display = 'none'; }
+        }
+        function d3TourTick() {
+            const now = performance.now(), dt = Math.min(500, now - d3t.last); d3t.last = now;
+            if (d3t.paused) return;
+            const steps = D3_TOUR[d3t.tab]; if (!steps) return d3TourStop();
+            d3t.t += dt;
+            while (d3t.next < steps.length && d3t.t >= steps[d3t.next][0]) { const fn = steps[d3t.next][1]; if (fn) { try { fn(); } catch (e) { console.error(e); } } d3t.next++; }
+            if (d3t.next >= steps.length) { d3t.t = steps[steps.length - 1][0]; d3TourStop(); }
+            d3TourRender();
+        }
+        function d3TourStart() {
+            d3TourStop();
+            const tab = document.querySelector('.tab-content.active');
+            d3t.tab = tab ? tab.id : null; d3t.t = 0; d3t.next = 0; d3t.paused = false; d3t.last = performance.now();
+            d3TourBar();
+            if (!D3_TOUR[d3t.tab]) return;
+            d3TourRender();
+            d3t.id = setInterval(d3TourTick, 100); d3TourTick();
         }
 
         // --- 語言切換 ---
@@ -758,6 +815,7 @@
             if (tabId === 'tab1') cutCube(currentCubeMode);
             if (tabId === 'tab4') drawMV(currentMVRule);
             if (tabId === 'tab5' && typeof expOnShow === 'function') expOnShow();
+            if (document.body.classList.contains('mode-teacher')) d3TourStart();   // 老師講解：換分頁就從新分頁開頭自動示範
         }
 
         // --- 2. 分頁一：切塊對決畫布 ---
