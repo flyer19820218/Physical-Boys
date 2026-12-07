@@ -1033,366 +1033,23 @@
             const targetBtn = document.querySelector(`.nav-tabs .tab-btn[onclick*="${tabId}"]`);
             if(targetBtn) targetBtn.classList.add('active');
             
-            if (tabId === 'exp-cuo') {
-                if(!isHeating && progress === 0) {
-                    drawIdle();
-                } else {
-                    renderFrame();
-                }
-            } else {
-                cancelAnimationFrame(animId);
-            }
+            /* 碳還原氧化銅實驗台由下方 V5 常駐迴圈（v5Loop → cuoDraw）負責重畫，這裡不必另外處理 */
         }
 
         // 🌟 Practice Box 核心切換邏輯
         // ==============================================
-        // Canvas 碳還原氧化銅實驗邏輯
+        // 舊版 #labCanvas 實驗台（animateLab／renderFrame…）已移除：頁面上沒有這張畫布，
+        // 新實驗台見下方「分頁一：碳還原氧化銅」（#cuoCanvas）。
+        // updateStatusText 保留給 setLang 呼叫；V5 層會再把狀態列換成新實驗台的說明（cuoStatus）。
         // ==============================================
-        const canvas = document.getElementById('labCanvas');
-        const ctx = canvas ? canvas.getContext('2d') : null;
-        let animId;
-        let frameCount = 0;
-        let isHeating = false;
-        let progress = 0; // 反應進度 0 到 1
-        let bubbles = [];
-
         function updateStatusText() {
-            const btnHeat = document.getElementById('btn-heat');
             const statusText = document.getElementById('lab-status');
-            
-            if (isHeating) {
-                btnHeat.innerHTML = tr('加熱反應中...', 'Heating...');
-                statusText.innerHTML = tr('持續加熱中，觀察試管內固體與右側石灰水的變化。', 'Heating continuously. Observe solid changes and limewater on the right.');
-            } else if (progress >= 1) {
-                btnHeat.innerHTML = tr('反應完畢', 'Reaction Finished');
-                statusText.innerHTML = tr('反應完成！<br><span style="color:var(--chalk-orange);">析出紅棕色的銅斑點</span>，二氧化碳使<span style="color:var(--chalk-white);">石灰水變混濁</span>。', 'Complete!<br><span style="color:var(--chalk-orange);">Red-brown Cu spots formed</span>. CO₂ turned <span style="color:var(--chalk-white);">limewater cloudy</span>.');
-            } else {
-                btnHeat.innerHTML = tr('🔥 點燃酒精燈', '🔥 Ignite Lamp');
-                statusText.innerHTML = tr('將氧化銅與碳粉均勻混合後裝入試管，準備加熱。', 'Mix CuO and carbon powder evenly in the test tube, ready to heat.');
-            }
-        }
-
-        function resetLab() {
-            isHeating = false;
-            progress = 0;
-            frameCount = 0;
-            bubbles = [];
-            document.getElementById('btn-heat').disabled = false;
-            cancelAnimationFrame(animId);
-            updateStatusText();
-            renderFrame();
-        }
-
-        function startHeating() {
-            if (isHeating) return;
-            isHeating = true;
-            document.getElementById('btn-heat').disabled = true;
-            updateStatusText();
-            animateLab();
-        }
-
-        // 繪製設備與狀態 (基於物理座標 750x350)
-        function renderFrame() {
-            if (!ctx) return;
-            ctx.fillStyle = '#0b1813';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            // 0. 桌面底線 (讓所有儀器平穩接地)
-            ctx.strokeStyle = '#94a3b8';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(50, 325);
-            ctx.lineTo(700, 325);
-            ctx.stroke();
-
-            const cx = 280;      // 試管中心 x
-            const cy = 180;      // 試管中心 y
-            const beakerX = 580; // 燒杯 x
-            const beakerY = 275; // 燒杯 y (高度 100，底部剛好落地 325)
-
-            // 1. 繪製右側燒杯與石灰水 (背景層)
-            drawBeaker(beakerX, beakerY, progress);
-
-            // 2. 繪製試管與混合粉末 (包含軟木塞)
-            drawTestTube(cx, cy, progress);
-
-            // 3. 繪製導管 (從軟木塞中心連出至燒杯)
-            drawTube(cx, cy, beakerX, beakerY);
-
-            // 4. 🌟 繪製高級透明酒精燈 (真實構造，位置精準對齊試管底部 X=210, Y=325)
-            drawLamp(210, 325, isHeating);
-
-            // 5. 繪製氣泡
-            if (isHeating || progress >= 1) {
-                drawBubbles(beakerX, beakerY);
-            }
-        }
-
-        // 🌟 旗艦版透明酒精燈繪製模組
-        function drawLamp(lx, ly, on) {
-            ctx.save();
-            
-            // 1. 玻璃瓶身內部剪裁 (裝酒精與燈芯)
-            ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(lx - 25, ly - 70);
-            ctx.lineTo(lx + 25, ly - 70);
-            ctx.bezierCurveTo(lx + 55, ly - 55, lx + 50, ly, lx + 35, ly);
-            ctx.lineTo(lx - 35, ly);
-            ctx.bezierCurveTo(lx - 50, ly, lx - 55, ly - 55, lx - 25, ly - 70);
-            ctx.closePath();
-            ctx.clip();
-            
-            // 玻璃內部深灰色空間
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-            ctx.fillRect(lx - 60, ly - 80, 120, 90);
-            
-            // 藍色酒精液體
-            ctx.fillStyle = '#1d70b8';
-            ctx.fillRect(lx - 60, ly - 45, 120, 50);
-            
-            // 浸泡在酒精中的白色棉線燈芯
-            ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 6; ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(lx, ly - 70);
-            ctx.quadraticCurveTo(lx + 15, ly - 35, lx - 20, ly - 10);
-            ctx.stroke();
-            // 燈芯纖維紋理
-            ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(lx - 2, ly - 70);
-            ctx.quadraticCurveTo(lx + 13, ly - 35, lx - 22, ly - 10);
-            ctx.stroke();
-            
-            ctx.restore();
-            
-            // 2. 酒精燈玻璃外框
-            ctx.strokeStyle = 'rgba(241, 245, 249, 0.85)'; ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(lx - 25, ly - 70);
-            ctx.lineTo(lx + 25, ly - 70);
-            ctx.bezierCurveTo(lx + 55, ly - 55, lx + 50, ly, lx + 35, ly);
-            ctx.lineTo(lx - 35, ly);
-            ctx.bezierCurveTo(lx - 50, ly, lx - 55, ly - 55, lx - 25, ly - 70);
-            ctx.closePath();
-            ctx.stroke();
-            
-            // 3. 黃銅螺紋金屬蓋
-            ctx.fillStyle = '#d4af37';
-            ctx.fillRect(lx - 16, ly - 82, 32, 12);
-            ctx.strokeStyle = '#a67c00'; ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.moveTo(lx - 16, ly - 78); ctx.lineTo(lx + 16, ly - 78); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(lx - 16, ly - 74); ctx.lineTo(lx + 16, ly - 74); ctx.stroke();
-            
-            // 4. 外露的棉線燈芯
-            ctx.fillStyle = '#f1f5f9';
-            ctx.fillRect(lx - 5, ly - 94, 10, 12);
-            ctx.fillStyle = '#cbd5e1';
-            ctx.fillRect(lx - 3, ly - 94, 2, 12);
-            ctx.fillRect(lx + 1, ly - 94, 2, 12);
-            
-            // 5. 點火燃燒 (紅黃雙層跳動明亮火焰)
-            if (on) {
-                let t = Date.now() / 1000;
-                let wobble = Math.sin(t * 15) * 2;
-                
-                // 外焰 (紅橙色)
-                ctx.fillStyle = '#ff5e4d';
-                ctx.beginPath();
-                ctx.moveTo(lx, ly - 120 - wobble);
-                ctx.quadraticCurveTo(lx + 14, ly - 98, lx, ly - 93);
-                ctx.quadraticCurveTo(lx - 14, ly - 98, lx, ly - 120 - wobble);
-                ctx.fill();
-                
-                // 內焰 (明亮黃色)
-                ctx.fillStyle = '#fde047';
-                ctx.beginPath();
-                ctx.moveTo(lx, ly - 110 - wobble * 0.5);
-                ctx.quadraticCurveTo(lx + 7, ly - 98, lx, ly - 94);
-                ctx.quadraticCurveTo(lx - 7, ly - 98, lx, ly - 110 - wobble * 0.5);
-                ctx.fill();
-            }
-            
-            ctx.restore();
-        }
-
-        // 🌟 試管繪製模組 (加入清晰粉末堆疊與輪廓)
-        function drawTestTube(x, y, prog) {
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate(-15 * Math.PI / 180); // 試管傾斜
-
-            // 1. 試管背面的玻璃反光 (襯底)
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-            ctx.beginPath();
-            ctx.moveTo(80, -15);
-            ctx.lineTo(-60, -15);
-            ctx.arc(-60, 0, 15, -Math.PI/2, Math.PI/2, true);
-            ctx.lineTo(80, 15);
-            ctx.fill();
-
-            // 2. 畫固體粉末本體 (黑到發亮的反光漸層)
-            ctx.save();
-            // 取消原本的白邊輪廓，改用微光的陰影將純黑粉末托出背景
-            ctx.shadowColor = 'rgba(255, 255, 255, 0.25)';
-            ctx.shadowBlur = 6;
-            ctx.shadowOffsetY = 2;
-
-            // 建立多段金屬質感的黑-灰漸層，營造反光面
-            let powderGrd = ctx.createLinearGradient(-60, 0, 25, 15);
-            powderGrd.addColorStop(0, '#000000');
-            powderGrd.addColorStop(0.25, '#6b7280'); // 亮灰反光
-            powderGrd.addColorStop(0.5, '#050505');
-            powderGrd.addColorStop(0.75, '#9ca3af'); // 亮灰反光
-            powderGrd.addColorStop(1, '#000000');
-
-            ctx.fillStyle = powderGrd;
-            ctx.beginPath();
-            ctx.moveTo(-60, 3);
-            ctx.lineTo(25, 3);
-            ctx.lineTo(20, 13);
-            ctx.lineTo(-55, 13);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-
-            // 4. 粉末的高光顆粒 (像是煤炭或晶體的銳利反光)
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-            for(let i=0; i<35; i++) {
-                let px = -55 + ((i * 13) % 75); 
-                let py = 5 + ((i * 7) % 6);
-                ctx.fillRect(px, py, 1.2, 1.2);
-            }
-
-            // 5. 隨進度畫出紅棕色的銅析出「斑點」
-            if (prog > 0) {
-                ctx.fillStyle = `rgba(230, 115, 51, ${prog})`; // 明亮的紅棕色
-                for (let i = 0; i < 30; i++) {
-                    let px = -55 + ((i * 17) % 70); 
-                    let py = 4 + ((i * 23) % 8);
-                    let maxSize = 1 + ((i * 11) % 2.5); 
-                    
-                    ctx.beginPath();
-                    ctx.arc(px, py, maxSize * prog, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-            }
-
-            // 6. 畫試管本體外框
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(80, -15);
-            ctx.lineTo(-60, -15);
-            ctx.arc(-60, 0, 15, -Math.PI/2, Math.PI/2, true);
-            ctx.lineTo(80, 15);
-            ctx.stroke();
-
-            // 7. 橡皮塞
-            ctx.fillStyle = '#f0955c';
-            ctx.fillRect(80, -14, 15, 28);
-            ctx.restore();
-        }
-
-        function drawTube(tubeX, tubeY, beakerX, beakerY) {
-            ctx.strokeStyle = '#9fb0a8'; // 軟管的淺灰色
-            ctx.lineWidth = 5;
-            ctx.beginPath();
-            
-            // 算出軟木塞「外側正中心」的絕對座標
-            let angle = -15 * Math.PI / 180;
-            let startX = tubeX + 95 * Math.cos(angle);
-            let startY = tubeY + 95 * Math.sin(angle);
-            
-            ctx.moveTo(startX, startY);
-            // 使用貝茲曲線畫出自然的下垂管線進入燒杯
-            ctx.bezierCurveTo(startX + 40, startY - 60, beakerX - 20, beakerY - 80, beakerX, beakerY + 30);
-            ctx.stroke();
-        }
-
-        function drawBeaker(x, y, prog) {
-            // 畫水 (從透明淡藍 -> 混濁乳白)
-            let wR1=200, wG1=240, wB1=255, wA1=0.2;
-            let wR2=240, wG2=240, wB2=240, wA2=0.8; // 混濁
-
-            let cR = Math.floor(wR1 + (wR2 - wR1) * prog);
-            let cG = Math.floor(wG1 + (wG2 - wG1) * prog);
-            let cB = Math.floor(wB1 + (wB2 - wB1) * prog);
-            let cA = wA1 + (wA2 - wA1) * prog;
-
-            ctx.fillStyle = `rgba(${cR}, ${cG}, ${cB}, ${cA})`;
-            ctx.fillRect(x - 40, y - 20, 80, 70);
-
-            // 畫燒杯外框 (落地 Y=325)
-            ctx.strokeStyle = '#FFFFFF';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(x - 42, y - 50);
-            ctx.lineTo(x - 42, y + 50);
-            ctx.lineTo(x + 42, y + 50);
-            ctx.lineTo(x + 42, y - 50);
-            ctx.stroke();
-        }
-
-        function drawBubbles(beakerX, beakerY) {
-            // 產生新氣泡 (反應進行中才產生)
-            if (progress < 1 && isHeating && frameCount % 6 === 0) {
-                bubbles.push({
-                    x: beakerX + (Math.random() - 0.5) * 6,
-                    y: beakerY + 35,
-                    size: Math.random() * 3 + 2,
-                    vy: -Math.random() * 1.5 - 1
-                });
-            }
-
-            // 更新與繪製氣泡
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-            ctx.lineWidth = 1.5;
-            for (let i = bubbles.length - 1; i >= 0; i--) {
-                let b = bubbles[i];
-                b.y += b.vy;
-                b.x += Math.sin(frameCount * 0.1 + b.y) * 0.5; // S型上升
-
-                if (b.y < beakerY - 20) {
-                    bubbles.splice(i, 1); // 氣泡離開水面消失
-                } else {
-                    ctx.beginPath();
-                    ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2);
-                    ctx.stroke();
-                }
-            }
-        }
-
-        function animateLab() {
-            if (!isHeating && bubbles.length === 0) return;
-            
-            frameCount++;
-            
-            // 進度控制 (約 400 幀完成)
-            if (progress < 1 && isHeating) {
-                progress += 0.0025;
-                if (progress >= 1) {
-                    progress = 1;
-                    isHeating = false; // 停止加熱
-                    updateStatusText();
-                }
-            }
-
-            renderFrame();
-            
-            if (isHeating || bubbles.length > 0) {
-                animId = requestAnimationFrame(animateLab);
-            }
-        }
-
-        function drawIdle() {
-            resetLab();
+            if (statusText) statusText.innerHTML = tr('將氧化銅與碳粉均勻混合後裝入試管，準備加熱。', 'Mix CuO and carbon powder evenly in the test tube, ready to heat.');
         }
 
         // 初始化
         window.onload = function() {
             setLang('zh');
-            drawIdle();
         };
 
   /* ==================================================================
@@ -1797,10 +1454,14 @@
      ================================================================== */
   const CU = {
     W: 960, H: 560, B: 432,
-    TUBE0: { x: 236, y: 250, a: Math.atan2(22, 232) }, L: 233, R: 17,
-    LAMP_X: 300, BEAK_X: 700, END_IN: 410, END_OUT: 296,
-    MAG: { x: 300, y: 104, r: 82 }, PAPER: { x: 95, y: 428 }, GOG: { x: 880, y: 64 }, BOX_X: 410
+    /* 硬質大試管：TUBE0 是閉口端外側尖端（管軸上），a＝管軸傾角（正＝管口往下，略向下傾斜）；L 管長、R 外半徑 */
+    TUBE0: { x: 190, y: 250, a: 0.08 }, L: 300, R: 22, CLAMP_D: 200,
+    POWDER: [24, 150], HOT_D: 85,
+    LAMP_S: 1.1, LAMP_X: 275, BEAK_X: 728, END_IN: 400, END_OUT: 318, DIP: 150, LEVEL: 0.55,
+    MAG: { x: 150, y: 112, r: 86 }, PAPER: { x: 122, y: 428 }, GOG: { x: 880, y: 64 }, BOX_X: 590, CAP_REST: 30,
+    STAND_X: 389
   };
+  const CU_COL = { cuo: '#1d1f22', cu: '#b4532a', cuHi: '#ec9560', clear: [205, 235, 245], milk: [238, 238, 229] };
   const CUO = {
     goggles: false, loaded: false, assembled: false, lamp: false, reacted: false,
     tubeOut: false, lampOut: false, poured: false, cracked: false, rescued: false,
@@ -1808,301 +1469,580 @@
     gog: 0, cap: 0, match: -1, lampX: CU.LAMP_X, capping: 0,
     load: 0, stop: 0, endY: CU.END_OUT, p: 0, glow: 0, cloud: 0, suck: 0,
     pose: { ...CU.TUBE0 }, powder: 0, pile: 0, pourOn: false, loupe: 0,
-    bubbles: [], falling: [], seen: {}
+    bubbles: [], falling: [], seen: {},
+    /* 新增（2.5D 重畫）：水面破泡、管口滴水、燈芯餘煙、裂開時的蒸氣、試管夾 */
+    pops: [], drips: [], wisp: -9, steam: 0, grip: 0, crackT: -9,
+    /* 給「老師講解」劇本讀：busy＝有動作動畫正在播（含倒吸那一段）；phase＝目前做到哪一步（見 cuoStepIdx） */
+    get busy() { return !!this.cur; },
+    get phase() {
+      if (this.cracked) return 'cracked';
+      if (this.cur && this.cur.n === 'suck') return 'sucking';
+      return ['start', 'goggles', 'loaded', 'assembled', 'lit', 'reacted', 'tubeOut', 'lampOff', 'done'][cuoStepIdx()];
+    }
   };
-  const CUO_SPECKS = (() => { const r = kRand(31); return Array.from({ length: 44 }, () => ({ u: 12 + r() * 104, v: r(), s: 0.8 + r() * 1.8, t: r() })); })();
+  const cuoH = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   const CUO_GRAIN = (() => { const r = kRand(47); return Array.from({ length: 90 }, () => ({ x: (r() - 0.5) * 2, y: r(), s: 1 + r() * 2.2, red: r() < 0.3 })); })();
 
-  /* ── 試管上的點：u 沿著試管（0＝封口端中心），v 垂直試管（正＝下緣） ── */
-  function cuoPt(u, v, pose) {
+  /* ── 試管上的點：d 沿管軸（0＝閉口端外側尖端，CU.L＝管口），off 垂直管軸（正＝下管壁那一側） ── */
+  function cuoPt(d, off, pose) {
     const P = pose || CUO.pose, cs = Math.cos(P.a), sn = Math.sin(P.a);
-    return { x: P.x + u * cs - v * sn, y: P.y + u * sn + v * cs };
+    return { x: P.x + d * cs - (off || 0) * sn, y: P.y + d * sn + (off || 0) * cs };
   }
-  /* 導管：橡皮塞 → 橡皮管 → 玻璃管末端（伸進石灰水的那一段） */
-  function cuoPath() {
-    const A = cuoPt(CU.L + 14, 0, CU.TUBE0), top = CUO.endY - 70, X = CU.BEAK_X;
-    const pts = [];
-    const bz = (t, p0, p1, p2, p3) => (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3;
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
-      pts.push({ x: bz(t, A.x, A.x + 90, X, X), y: bz(t, A.y, A.y - 34, top - 90, top) });
+  /* 折線圓角化（玻璃導管的彎） */
+  function cuoRound(pts, rad) {
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+      const l1 = Math.hypot(b.x - a.x, b.y - a.y), l2 = Math.hypot(c.x - b.x, c.y - b.y), r = Math.min(rad, l1 / 2, l2 / 2);
+      const p = { x: b.x - (b.x - a.x) / l1 * r, y: b.y - (b.y - a.y) / l1 * r }, q = { x: b.x + (c.x - b.x) / l2 * r, y: b.y + (c.y - b.y) / l2 * r };
+      for (let k = 0; k <= 6; k++) { const s = k / 6; out.push({ x: (1 - s) ** 2 * p.x + 2 * (1 - s) * s * b.x + s * s * q.x, y: (1 - s) ** 2 * p.y + 2 * (1 - s) * s * b.y + s * s * q.y }); }
     }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  /* 導管：橡皮塞裡 → 玻璃彎管 → 橡皮管 → 伸進石灰水的玻璃管（下端＝導管口 endY）。
+     回傳 { pts（從試管這頭到導管口）, g1 玻璃彎管最後一點, r1 橡皮管最後一點 } */
+  function cuoPath() {
+    const T = CU.TUBE0, X = CU.BEAK_X, top = CUO.endY - CU.DIP;
+    const A = cuoPt(CU.L + 6, 0, T), Bp = cuoPt(CU.L + 36, 0, T), C = { x: 566, y: 238 }, D = { x: 646, y: 238 };
+    const pts = cuoRound([A, Bp, C, D], 16);
+    const g1 = pts.length - 1;
+    const bz = (t, p0, p1, p2, p3) => (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3;
+    for (let i = 1; i <= 16; i++) { const t = i / 16; pts.push({ x: bz(t, D.x, D.x + 50, X, X), y: bz(t, D.y, D.y, top - 36, top + 12) }); }
+    const r1 = pts.length - 1;
     pts.push({ x: X, y: CUO.endY });
-    return pts;
+    return { pts, g1, r1 };
   }
   function cuoPolyLen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); return L; }
+  /* 沿折線走 len 長度，回傳經過的點（畫液柱用） */
+  function cuoWalk(pts, len) {
+    const out = [pts[0]]; let left = len;
+    for (let i = 1; i < pts.length && left > 0; i++) {
+      const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y), k = Math.min(1, left / d);
+      out.push({ x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * k, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * k });
+      left -= d;
+    }
+    return out;
+  }
+  const cuoLine = (c, pts) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); };
+  /* 石灰水目前的顏色：澄清 → 乳白 */
+  function cuoMilk() { return kClamp((CUO.cloud - 0.3) / 0.7, 0, 1); }
+  function cuoLimeCol(extra) {
+    const m = kClamp(cuoMilk() + (extra || 0), 0, 1), A = CU_COL.clear, M = CU_COL.milk;
+    return { rgb: A.map((v, i) => Math.round(v + (M[i] - v) * m)).join(','), a: 0.3 + 0.58 * m, m };
+  }
 
   /* ══════════ 畫面 ══════════ */
   function cuoDraw() {
     const cv = document.getElementById('cuoCanvas'); if (!cv) return;
     const c = cv.getContext('2d');
-    const t = kNow(), dt = CUO.last ? Math.min(0.05, t - CUO.last) : 0.016; CUO.last = t;
+    const t = kNow(), dt = CUO.last ? Math.min(0.05, Math.max(0, t - CUO.last)) : 0.016; CUO.last = t;
     kTick(CUO, t, cuoUI);
     cuoStep(t, dt);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; e_noglow(c);
     c.clearRect(0, 0, CU.W, CU.H);
     c.drawImage(kBackground(CU.W, CU.H, CU.B), 0, 0);
     const lampK = CUO.lamp ? 1 - CUO.capping : (CUO.match > 0.62 ? kClamp((CUO.match - 0.62) / 0.2, 0, 1) : 0);
-    if (lampK > 0) { c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ff9a3c', CUO.lampX, 250, 200, 0.12 * lampK); c.restore(); }
+    if (lampK > 0) { c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ff9a3c', CUO.lampX, 290, 210, 0.12 * lampK); c.restore(); }
     kGoggles(c, CU.GOG.x, CU.GOG.y, CUO.gog, CUO.goggles);
-    cuoPaper(c);
+    cuoPaper(c, t);
     cuoStand(c);
     kMatchbox(c, CU.BOX_X, CU.B);
-    cuoBeaker(c, t, 'back');
-    if (CUO.stop > 0) cuoDelivery(c);
-    cuoBeaker(c, t, 'front');
-    kLamp(c, t, CUO.lampX, CU.B, lampK, CUO.lamp || CUO.match > 0.6 || CUO.lampOut);
-    kCap(c, CUO.lampX, CU.B, CUO.cap, 190);
+    const L = cuoLampDraw(c, t, lampK);
     cuoTube(c, t);
     cuoClampFront(c);
-    kMatch(c, t, CUO.match, { x: CU.BOX_X, y: CU.B - 12 }, { x: CUO.lampX, y: CU.B - 116 });
+    cuoFlameFront(c, t, lampK);
+    if (CUO.stop > 0) cuoDelivery(c, t);
+    cuoBeaker(c, t);
+    cuoCapDraw(c);
+    kMatch(c, t, CUO.match, { x: CU.BOX_X, y: CU.B - 12 }, { x: CUO.lampX, y: L.wickY });
+    cuoWisp(c, t, L);
+    cuoHolder(c);
     cuoFalling(c);
     cuoMagnifier(c, t);
+    cuoTags(c, t);
     cuoTargets(c, t);
     cuoLabels(c);
   }
+  /* 鐵架：立桿在夾子正上方（畫在試管後面），底座往右伸；十字夾在管上方，夾臂往下接夾子 */
   function cuoStand(c) {
-    const px = 560, B = CU.B;
-    c.fillStyle = '#4c5a5e'; e_rr(c, px - 58, B - 10, 116, 10, 3); c.fill();
-    c.fillStyle = '#7d8a8f'; c.fillRect(px - 4, 196, 8, B - 10 - 196);
-    c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(px - 4, 196, 2, B - 10 - 196);
-    const j = cuoPt(195, 0, CU.TUBE0);
-    c.fillStyle = '#8f9a9e'; c.fillRect(j.x, j.y - 5, px - j.x, 8);
-    c.fillStyle = '#5b442c'; c.fillRect(px - 10, j.y - 9, 20, 16);
+    const X = CU.STAND_X, B = CU.B, J = cuoPt(CU.CLAMP_D, 0, CU.TUBE0), top = 168;
+    ChemGlass.shadow(c, X + 50, B + 2, 170, 0.8);
+    const bg = c.createLinearGradient(0, B - 12, 0, B);
+    bg.addColorStop(0, '#6d7a82'); bg.addColorStop(1, '#3d474d');
+    c.fillStyle = bg; c.beginPath(); c.moveTo(X - 26, B); c.lineTo(X - 20, B - 12); c.lineTo(X + 116, B - 12); c.lineTo(X + 124, B); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(X - 20, B - 12, 136, 2);
+    const rg = c.createLinearGradient(X - 4, 0, X + 4, 0);
+    rg.addColorStop(0, '#5d686f'); rg.addColorStop(0.4, '#dfe7ea'); rg.addColorStop(1, '#4e585e');
+    c.fillStyle = rg; c.fillRect(X - 4, top, 8, B - 12 - top);
+    c.fillStyle = '#dfe7ea'; c.beginPath(); c.ellipse(X, top, 4, 1.6, 0, 0, Math.PI * 2); c.fill();
+    /* 十字夾＋夾臂 */
+    const by = J.y - 54;
+    c.fillStyle = '#8a5a34'; e_rr(c, X - 10, by - 10, 20, 20, 3); c.fill();
+    c.fillStyle = 'rgba(255,220,180,0.3)'; c.fillRect(X - 10, by - 10, 20, 3);
+    c.fillStyle = '#4a3424'; c.beginPath(); c.arc(X + 13, by, 4, 0, Math.PI * 2); c.fill();
+    const ag = c.createLinearGradient(X - 3, 0, X + 3, 0); ag.addColorStop(0, '#dfe7ea'); ag.addColorStop(1, '#5d686f');
+    c.fillStyle = ag; c.fillRect(J.x - 3, by + 8, 6, J.y - CU.R - 8 - by - 4);
   }
-  /* 夾子要畫在試管前面，才像真的夾住 */
+  /* 夾子要畫在試管前面，才像真的夾住；試管拿走時夾子張開 */
   function cuoClampFront(c) {
-    const P = CU.TUBE0;
-    c.save(); c.translate(P.x, P.y); c.rotate(P.a);
-    c.fillStyle = '#8f9a9e';
-    c.fillRect(187, -CU.R - 7, 16, 7); c.fillRect(187, CU.R, 16, 7);
-    c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(187, -CU.R - 7, 16, 2);
+    const P = CU.TUBE0, R = CU.R, open = CUO.grip > 0.01 ? 8 * kClamp(CUO.grip * 3, 0, 1) : 0;
+    c.save(); c.translate(cuoPt(CU.CLAMP_D, 0, P).x, cuoPt(CU.CLAMP_D, 0, P).y); c.rotate(P.a);
+    c.strokeStyle = 'rgba(11,26,21,0.85)'; c.lineWidth = 1.5;
+    [-1, 1].forEach(sg => {
+      const y = sg < 0 ? -R - 8 - open : R + 1 + open;
+      const g = c.createLinearGradient(0, y, 0, y + 7); g.addColorStop(0, '#e0b98a'); g.addColorStop(1, '#9a7148');
+      c.fillStyle = g; e_rr(c, -13, y, 26, 7, 2); c.fill(); c.stroke();
+    });
+    c.strokeStyle = '#a9b6bd'; c.lineWidth = 3.5; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-15, -R - 10 - open); c.lineTo(15, -R - 10 - open); c.lineTo(19, 0); c.lineTo(15, R + 10 + open); c.lineTo(-15, R + 10 + open); c.stroke();
+    c.fillStyle = '#c9d3d8'; c.beginPath(); c.arc(19, 0, 3.5, 0, Math.PI * 2); c.fill();
     c.restore();
   }
-  function cuoTube(c, t) {
-    const P = CUO.pose, L = CU.L, R = CU.R;
-    c.save(); c.translate(P.x, P.y); c.rotate(P.a);
-    /* 玻璃背面 */
-    c.fillStyle = 'rgba(200,235,250,0.1)';
-    c.beginPath(); c.moveTo(L, -R); c.lineTo(0, -R); c.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, true); c.lineTo(L, R); c.closePath(); c.fill();
-    /* 加熱時管壁發紅 */
-    if (CUO.glow > 0.02) { c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ff6a1a', 64, R - 4, 60, 0.35 * CUO.glow); c.restore(); }
-    /* 倒吸進來的石灰水 */
-    if (CUO.cracked) { c.fillStyle = 'rgba(235,235,230,0.75)'; c.fillRect(150, R - 7, L - 150, 6); }
-    /* 粉末：黑色的氧化銅＋碳粉，反應後出現紅棕色的銅 */
-    if (CUO.powder > 0.01 && !(CUO.pourOn && P.a > 1.0)) {
-      const u0 = 6, u1 = kLerp(6, 118, CUO.powder);
-      c.fillStyle = '#1c1c1f';
-      c.beginPath(); c.moveTo(u0, R - 2);
-      c.quadraticCurveTo(u0 - 4, R - 9, u0 + 6, R - 10);
-      c.lineTo(u1 - 8, R - 9); c.quadraticCurveTo(u1, R - 8, u1, R - 2); c.closePath(); c.fill();
-      c.fillStyle = 'rgba(200,205,210,0.55)';
-      for (let i = 0; i < 26; i++) { const u = u0 + 4 + ((i * 37) % 100) * (u1 - u0 - 8) / 100; c.fillRect(u, R - 8 + (i * 7) % 5, 1.2, 1.2); }
-      if (CUO.p > 0) CUO_SPECKS.forEach(s => {
-        if (s.u > u1 - 4 || s.t > CUO.p) return;
-        const k = kClamp((CUO.p - s.t) * 4, 0, 1);
-        c.fillStyle = `rgba(214,104,52,${0.4 + 0.6 * k})`;
-        c.beginPath(); c.arc(s.u, R - 9 + s.v * 6, s.s * k + 0.4, 0, Math.PI * 2); c.fill();
-      });
+
+  /* ── 酒精燈（ChemGlass.lamp）：火焰另外畫，才能控制高度、讓外焰包住管底 ── */
+  function cuoLampDraw(c, t, lampK) {
+    const s = CU.LAMP_S, capOn = CUO.cap <= 0.001 && !CUO.lamp && CUO.match < 0;
+    const L = ChemGlass.lamp(c, { x: CUO.lampX, y: CU.B, s, lit: 0, cap: capOn ? 1 : 0, t });
+    /* 燈芯：點過的燈芯頭是焦黑的 */
+    if (CUO.lamp || CUO.lampOut || CUO.match > 0.6) { c.fillStyle = '#3a2e22'; c.fillRect(CUO.lampX - 4 * s, L.wickY - 2 * s, 8 * s, 4 * s); }
+    if (lampK > 0.01) ChemGlass.flame(c, CUO.lampX, L.wickY - 1, 86 * lampK, t, { a: kClamp(lampK * 1.4, 0, 1), w: 1.25 });
+    return L;
+  }
+  /* 外焰包住管底：管子下緣一圈橘色火舌（畫在試管前面，用 lighter 疊上去） */
+  function cuoFlameFront(c, t, k) {
+    if (k <= 0.02 || CUO.pourOn) return;
+    const P = CUO.pose, ca = Math.cos(P.a), hd = (CUO.lampX - P.x) / ca, R = CU.R;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.translate(P.x, P.y); c.rotate(P.a);
+    for (let i = 0; i < 2; i++) {
+      const sg = i ? 1 : -1, sw = Math.sin(t * 9 + i * 2) * 3;
+      const g = c.createRadialGradient(hd, R + 6, 2, hd, R + 6, 46);
+      g.addColorStop(0, `rgba(255,170,70,${0.34 * k})`); g.addColorStop(1, 'rgba(255,120,40,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.moveTo(hd + sg * 4, R + 14);
+      c.quadraticCurveTo(hd + sg * 30, R + 8 + sw, hd + sg * (44 + sw), R - 6);
+      c.quadraticCurveTo(hd + sg * 26, R + 2, hd, R + 2); c.closePath(); c.fill();
     }
-    /* 紙槽：把藥品送到試管底部 */
+    c.restore();
+  }
+  /* 燈帽：CUO.cap 0＝蓋在燈上、1＝放在桌上（CU.CAP_REST）。移動中自己畫（形狀與 ChemGlass.lamp 的燈帽相同） */
+  function cuoCapDraw(c) {
+    const s = CU.LAMP_S, onLamp = CUO.cap <= 0.001 && !CUO.lamp && CUO.match < 0;
+    if (onLamp) return;
+    const e = kEase(kClamp(CUO.cap, 0, 1));
+    const x = kLerp(CUO.lampX, CU.CAP_REST, e), yb = kLerp(CU.B - 66 * s, CU.B, e) - Math.sin(Math.PI * e) * 60;
+    if (e > 0.98) ChemGlass.shadow(c, x, CU.B + 2, 50, 0.6);
+    c.save(); c.translate(x, yb + 66 * s); c.scale(s, s);
+    const cg = c.createLinearGradient(-17, 0, 17, 0); cg.addColorStop(0, 'rgba(160,215,230,0.55)'); cg.addColorStop(0.4, 'rgba(235,250,255,0.3)'); cg.addColorStop(1, 'rgba(120,190,210,0.55)');
+    c.fillStyle = cg; c.strokeStyle = 'rgba(214,240,250,0.92)'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-17, -66); c.lineTo(-16, -96); c.quadraticCurveTo(-15, -112, 0, -113); c.quadraticCurveTo(15, -112, 16, -96); c.lineTo(17, -66); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(-10, -100, 3, 26);
+    c.restore();
+  }
+  /* 熄燈後燈芯冒出一縷白煙 */
+  function cuoWisp(c, t, L) {
+    const age = t - CUO.wisp; if (age < 0 || age > 2.4) return;
+    for (let i = 0; i < 7; i++) {
+      const ph = kClamp(age / 2.4 - i * 0.06, 0, 1); if (ph <= 0) continue;
+      const y = L.wickY - 30 - ph * 90 - i * 6, x = CUO.lampX + Math.sin(ph * 6 + i) * 8 + ph * 14;
+      kBlob(c, '#e9efec', x, y, 8 + ph * 14, 0.35 * (1 - ph));
+    }
+  }
+
+  /* ── 硬質大試管（2.5D，O1.htube 的畫法）：管底黑色粉末、受熱橘光、倒吸進來的石灰水、裂痕、單孔橡皮塞 ── */
+  function cuoTube(c, t) {
+    const P = CUO.pose, L = CU.L, R = CU.R, ri = R - 3.5;
+    const outer = () => { c.beginPath(); c.moveTo(L, -R); c.lineTo(R, -R); c.arc(R, 0, R, -Math.PI / 2, Math.PI / 2, true); c.lineTo(L, R); };
+    const inner = () => { c.beginPath(); c.moveTo(L, -ri); c.lineTo(R, -ri); c.arc(R, 0, ri, -Math.PI / 2, Math.PI / 2, true); c.lineTo(L, ri); c.closePath(); };
+    c.save(); c.translate(P.x, P.y); c.rotate(P.a); c.lineJoin = 'round'; c.lineCap = 'round';
+    /* 1. 玻璃底色（圓柱明暗：上下兩緣深、中間偏上一條亮） */
+    outer(); c.closePath();
+    const gg = c.createLinearGradient(0, -R, 0, R);
+    gg.addColorStop(0, 'rgba(160,215,230,0.26)'); gg.addColorStop(0.3, 'rgba(235,250,255,0.12)'); gg.addColorStop(0.55, 'rgba(225,245,255,0.05)'); gg.addColorStop(1, 'rgba(120,190,210,0.24)');
+    c.fillStyle = gg; c.fill();
+    /* 2. 管內（clip 在內壁） */
+    c.save(); inner(); c.clip();
+    const hd = (CUO.lampX - P.x) / Math.cos(P.a);
+    if (CUO.glow > 0.02 && !CUO.pourOn) {
+      const g = c.createRadialGradient(hd, ri - 4, 2, hd, ri - 4, 90);
+      g.addColorStop(0, `rgba(255,128,64,${0.5 * CUO.glow})`); g.addColorStop(1, 'rgba(255,128,64,0)');
+      c.fillStyle = g; c.fillRect(hd - 100, -ri, 200, ri * 2);
+    }
+    cuoBed(c, t, ri);
+    /* 倒吸進來的石灰水：從管口沿下管壁流向熱的地方 */
+    if (CUO.steam > 0.001 || CUO.cracked) {
+      const k = CUO.cracked ? 1 : CUO.steam, col = cuoLimeCol(0.4);
+      const front = kLerp(L, 168, kEase(k)), h = 3 + 5 * k;
+      c.fillStyle = `rgba(${col.rgb},0.9)`;
+      c.beginPath(); c.moveTo(L + 4, ri + 2); c.lineTo(front + 10, ri + 2); c.quadraticCurveTo(front, ri, front + 8, ri - h * 0.6);
+      c.lineTo(L + 4, ri - h); c.closePath(); c.fill();
+      c.strokeStyle = 'rgba(250,252,250,0.7)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(front + 8, ri - h * 0.6); c.lineTo(L + 4, ri - h); c.stroke();
+      /* 濺起的水滴落在熱的管壁上 */
+      if (!CUO.cracked) for (let i = 0; i < 6; i++) {
+        const ph = (t * 1.6 + cuoH(i)) % 1, x = front - 10 - ph * 40 - i * 5, y = ri - 4 - Math.sin(ph * Math.PI) * 10;
+        c.fillStyle = `rgba(${col.rgb},${0.8 * (1 - ph)})`; c.beginPath(); c.arc(x, y, 1.8, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.restore();
+    /* 3. 裝藥品的紙槽（從管口伸進管底，再抽出來） */
     if (CUO.load > 0 && CUO.load < 1) {
       const e = CUO.load < 0.5 ? kEase(CUO.load / 0.5) : 1 - kEase((CUO.load - 0.5) / 0.5);
-      const tip = kLerp(L + 150, 20, e);
-      c.fillStyle = '#efe8d6';
-      c.beginPath(); c.moveTo(tip, R - 12); c.lineTo(tip + 190, R - 12); c.lineTo(tip + 190, R - 3); c.lineTo(tip, R - 3); c.closePath(); c.fill();
-      if (CUO.load < 0.5) { c.fillStyle = '#1c1c1f'; c.fillRect(tip + 4, R - 14, 90, 4); }
+      const tip = kLerp(L + 170, 26, e), w = 200;
+      c.fillStyle = '#efe8d6'; c.strokeStyle = 'rgba(120,110,90,0.8)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(tip, ri - 2); c.lineTo(tip + w, ri - 2); c.lineTo(tip + w, ri - 13); c.lineTo(tip + 4, ri - 11); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillRect(tip + 6, ri - 11, w - 10, 1.5);
+      if (CUO.load < 0.5) { c.fillStyle = CU_COL.cuo; c.beginPath(); c.moveTo(tip + 6, ri - 10); c.quadraticCurveTo(tip + 60, ri - 20, tip + 120, ri - 10); c.closePath(); c.fill(); }
     }
-    /* 玻璃外框 */
-    c.strokeStyle = 'rgba(220,240,255,0.82)'; c.lineWidth = 2.6;
-    c.beginPath(); c.moveTo(L, -R); c.lineTo(0, -R); c.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, true); c.lineTo(L, R); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(20, -R + 4, L - 40, 3);
-    /* 破裂 */
-    if (CUO.cracked) {
-      c.strokeStyle = '#ff6b61'; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(70, -R); c.lineTo(80, -4); c.lineTo(72, 4); c.lineTo(86, R); c.stroke();
-      c.beginPath(); c.moveTo(80, -4); c.lineTo(96, -10); c.stroke();
-    }
-    /* 橡皮塞 */
-    if (CUO.stop > 0.01 && !CUO.pourOn) {
+    /* 4. 單孔橡皮塞（拔塞時沿管軸往外退） */
+    if (CUO.stop > 0.01) {
       const off = (1 - kEase(CUO.stop)) * 70;
-      c.globalAlpha = kClamp(CUO.stop * 2, 0, 1);
-      c.fillStyle = '#b0553a';
-      c.beginPath(); c.moveTo(L - 14 + off, -R + 1); c.lineTo(L + 14 + off, -R - 3); c.lineTo(L + 14 + off, R + 3); c.lineTo(L - 14 + off, R - 1); c.closePath(); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(L - 12 + off, -R + 2, 24, 3);
-      c.globalAlpha = 1;
+      c.save(); c.globalAlpha = kClamp(CUO.stop * 2, 0, 1); c.translate(off, 0);
+      const sg = c.createLinearGradient(0, -R, 0, R); sg.addColorStop(0, '#c0694a'); sg.addColorStop(0.35, '#9a4a32'); sg.addColorStop(1, '#5a2a1c');
+      c.fillStyle = sg; c.strokeStyle = 'rgba(11,26,21,0.9)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(L - 16, -ri + 1); c.lineTo(L + 20, -ri - 4); c.lineTo(L + 20, ri + 4); c.lineTo(L - 16, ri - 1); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#c97a5a'; c.beginPath(); c.ellipse(L + 20, 0, 4, ri + 4, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#2a1712'; c.beginPath(); c.ellipse(L + 20, 0, 1.8, 4, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.2)'; c.lineWidth = 2; c.beginPath(); c.moveTo(L - 12, -ri + 5); c.lineTo(L + 16, -ri + 1); c.stroke();
+      c.restore();
+    }
+    /* 5. 玻璃壁（深色描邊＋亮邊＋高光條） */
+    outer(); c.strokeStyle = 'rgba(11,26,21,0.7)'; c.lineWidth = 7; c.stroke();
+    outer(); c.strokeStyle = 'rgba(200,236,246,0.92)'; c.lineWidth = 3.5; c.stroke();
+    c.strokeStyle = 'rgba(220,245,255,0.95)'; c.lineWidth = 4; c.beginPath(); c.moveTo(L, -R - 3); c.lineTo(L, -R + 2); c.moveTo(L, R - 2); c.lineTo(L, R + 3); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 3; c.beginPath(); c.moveTo(R + 6, -R + 7); c.lineTo(L - 24, -R + 7); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 2; c.beginPath(); c.moveTo(R + 10, R - 6); c.lineTo(L - 30, R - 6); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 1.6; c.beginPath(); c.arc(R, 0, R - 5, Math.PI * 0.62, Math.PI * 0.9); c.stroke();
+    /* 管壁受熱泛橘光 */
+    if (CUO.glow > 0.02 && !CUO.pourOn) {
+      c.save(); c.globalCompositeOperation = 'lighter';
+      const g = c.createLinearGradient(hd - 70, 0, hd + 70, 0);
+      g.addColorStop(0, 'rgba(255,120,40,0)'); g.addColorStop(0.5, `rgba(255,140,60,${0.55 * CUO.glow})`); g.addColorStop(1, 'rgba(255,120,40,0)');
+      c.strokeStyle = g; c.lineWidth = 4; c.beginPath(); c.moveTo(Math.max(R, hd - 70), R); c.lineTo(hd + 70, R); c.stroke();
+      c.lineWidth = 2; c.beginPath(); c.moveTo(Math.max(R, hd - 50), -R); c.lineTo(hd + 50, -R); c.stroke();
+      c.restore();
+    }
+    /* 6. 破裂：冷的石灰水碰到熱的玻璃 */
+    if (CUO.cracked) {
+      const k = kClamp((kNow() - CUO.crackT) / 0.5, 0, 1), cx = 176;
+      c.strokeStyle = 'rgba(255,107,97,0.95)'; c.lineWidth = 2.2;
+      const segs = [[[cx, R], [cx - 6, 8], [cx + 5, 0], [cx - 4, -9], [cx + 3, -R]], [[cx - 6, 8], [cx - 22, 12], [cx - 30, R]], [[cx + 5, 0], [cx + 22, -6], [cx + 34, -2]]];
+      segs.forEach(sg => { const n = Math.max(2, Math.round(sg.length * k)); c.beginPath(); sg.slice(0, n).forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); });
+      c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 1; c.beginPath(); c.moveTo(cx + 2, R - 2); c.lineTo(cx - 4, 8); c.stroke();
     }
     c.restore();
+    /* 裂開那一下冒出的蒸氣 */
+    if (CUO.cracked || CUO.steam > 0.5) {
+      const age = CUO.cracked ? kNow() - CUO.crackT : 0, base = cuoPt(176, CU.R, P);
+      for (let i = 0; i < 8; i++) {
+        const ph = ((t * 0.5 + cuoH(i + 3)) % 1), a = (CUO.cracked ? kClamp(1 - age / 6, 0.25, 1) : (CUO.steam - 0.5) * 2) * (1 - ph);
+        kBlob(c, '#eef3f0', base.x + (cuoH(i) - 0.5) * 50 + ph * 20, base.y - 10 - ph * 80, 10 + ph * 22, 0.45 * a);
+      }
+    }
   }
-  /* 導管（插上橡皮塞之後才出現）＋倒吸時管子裡的石灰水 */
-  function cuoDelivery(c) {
-    const pts = cuoPath(), n = pts.length - 2;
-    const off = (1 - kEase(CUO.stop)) * 70;
+  /* 管底的黑色粉末（氧化銅＋碳粉，有顆粒感）：從受熱處往兩邊擴散出紅棕色的銅（O1.tubeBed 的畫法） */
+  function cuoBed(c, t, ri) {
+    const k = CUO.powder; if (k <= 0.01) return;
+    const [d0, d1] = CU.POWDER, P = CUO.pose;
+    if (CUO.pourOn && P.a > 0.5) {
+      /* 倒的時候：粉末滑到管口那一頭 */
+      const n = Math.round(40 * k);
+      for (let i = 0; i < n; i++) {
+        const d = CU.L - 8 - cuoH(i) * 70 * k, off = (cuoH(i + 50) - 0.5) * ri * 1.6;
+        c.fillStyle = cuoH(i + 7) < 0.3 ? CU_COL.cu : '#26282b'; c.beginPath(); c.arc(d, off, 2 + cuoH(i + 9) * 2, 0, Math.PI * 2); c.fill();
+      }
+      return;
+    }
+    const H = 15 * kEase(kClamp(k, 0, 1)), hot = CU.HOT_D, red = kClamp((CUO.p - 0.15) / 0.8, 0, 1);
+    const span = Math.max(hot - d0, d1 - hot) + 26, front = red * span, soft = 26;
+    const fRed = d => kClamp((front - Math.abs(d - hot)) / soft, 0, 1) * Math.min(1, red * 3);
+    const thick = d => H * kClamp((d - d0) / 16, 0, 1) * kClamp((d1 - d) / 26, 0, 1) * (0.92 + 0.08 * Math.sin(d * 0.21 + 3));
+    const bed = () => { c.beginPath(); c.moveTo(d0 - 4, ri + 2); for (let d = d0; d <= d1 + 0.1; d += 3) c.lineTo(d, ri - thick(d)); c.lineTo(d1 + 4, ri + 2); c.closePath(); };
+    bed(); const gg = c.createLinearGradient(0, ri - H, 0, ri); gg.addColorStop(0, '#3a4044'); gg.addColorStop(1, CU_COL.cuo); c.fillStyle = gg; c.fill();
+    c.save(); bed(); c.clip();
+    if (red > 0.001) for (let d = d0 - 4; d <= d1 + 4; d += 2) {
+      const f = fRed(d); if (f <= 0.01) continue;
+      c.fillStyle = `rgba(180,83,42,${(0.72 * f).toFixed(3)})`; c.fillRect(d, ri - H - 2, 2.4, H + 4);
+    }
+    for (let i = 0; i < 80; i++) {
+      const d = d0 + 4 + cuoH(i * 3.7) * (d1 - d0 - 10), th = thick(d); if (th < 2) continue;
+      const y = ri - cuoH(i * 5.3 + 1) * th * 0.9 - 1, f = fRed(d);
+      if (f <= 0.02) { c.fillStyle = 'rgba(200,210,215,0.5)'; c.beginPath(); c.arc(d, y, 1.1, 0, Math.PI * 2); c.fill(); }
+      else if (f < 0.98) {
+        const tw = 0.6 + 0.4 * Math.sin(t * 9 + i * 1.7);
+        kBlob(c, '#ffb27a', d, y, 7, 0.55 * tw * Math.sin(Math.PI * f));
+        c.fillStyle = '#ff9a5a'; c.beginPath(); c.arc(d, y, 2, 0, Math.PI * 2); c.fill();
+      } else if (cuoH(i + 99) < 0.45) { c.fillStyle = 'rgba(236,149,96,0.85)'; c.beginPath(); c.arc(d, y, 1.4, 0, Math.PI * 2); c.fill(); }
+      else { c.fillStyle = 'rgba(38,40,43,0.9)'; c.beginPath(); c.arc(d, y, 1.3, 0, Math.PI * 2); c.fill(); }
+    }
+    c.restore();
+    bed(); c.strokeStyle = red > 0.5 ? 'rgba(122,46,26,0.8)' : 'rgba(150,160,166,0.55)'; c.lineWidth = 1.2; c.stroke();
+  }
+  /* 導管：彎曲玻璃管（粗細＋高光）→ 橡皮管 → 伸進石灰水的玻璃管；倒吸時液柱沿導管往回爬 */
+  function cuoDelivery(c, t) {
+    const { pts, g1, r1 } = cuoPath();
+    const off = (1 - kEase(CUO.stop)) * 70, a = CU.TUBE0.a;
     c.save();
     c.globalAlpha = kClamp(CUO.stop * 2, 0, 1);
-    c.translate(off * Math.cos(CU.TUBE0.a), off * Math.sin(CU.TUBE0.a));
+    c.translate(off * Math.cos(a), off * Math.sin(a));
     c.lineCap = 'round'; c.lineJoin = 'round';
-    /* 橡皮管 */
-    c.strokeStyle = '#8a4a36'; c.lineWidth = 9;
-    c.beginPath(); pts.slice(0, n + 1).forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 2;
-    c.beginPath(); pts.slice(0, n + 1).forEach((p, i) => i ? c.lineTo(p.x - 2, p.y - 2) : c.moveTo(p.x - 2, p.y - 2)); c.stroke();
-    /* 玻璃管末端 */
-    const top = pts[n], end = pts[n + 1];
-    c.strokeStyle = 'rgba(220,240,255,0.8)'; c.lineWidth = 8;
-    c.beginPath(); c.moveTo(top.x, top.y - 6); c.lineTo(end.x, end.y); c.stroke();
-    c.strokeStyle = 'rgba(12,30,24,0.9)'; c.lineWidth = 4;
-    c.beginPath(); c.moveTo(top.x, top.y - 6); c.lineTo(end.x, end.y - 1); c.stroke();
-    /* 倒吸：石灰水從管口往回爬 */
+    const glass = seg => {
+      cuoLine(c, seg); c.strokeStyle = 'rgba(11,26,21,0.8)'; c.lineWidth = 11; c.stroke();
+      cuoLine(c, seg); c.strokeStyle = 'rgba(200,236,246,0.9)'; c.lineWidth = 7; c.stroke();
+      cuoLine(c, seg); c.strokeStyle = 'rgba(40,70,70,0.9)'; c.lineWidth = 2.6; c.stroke();
+      c.save(); c.translate(-1.6, -1.6); cuoLine(c, seg); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1.3; c.stroke(); c.restore();
+    };
+    const glassA = pts.slice(0, g1 + 1).concat([{ x: pts[g1].x + 12, y: pts[g1].y }]);
+    const dip = [pts[r1 + 0], pts[pts.length - 1]].map((p, i) => i ? p : { x: p.x, y: p.y - 14 });
+    glass(glassA); glass(dip);
+    /* 導管口：玻璃管下端的小橢圓 */
+    const E = pts[pts.length - 1];
+    c.strokeStyle = 'rgba(220,245,255,0.9)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(E.x, E.y, 4, 1.6, 0, 0, Math.PI * 2); c.stroke();
+    /* 橡皮管（套在兩段玻璃管外面） */
+    const rub = pts.slice(g1 - 1, r1 + 1);
+    cuoLine(c, rub); c.strokeStyle = 'rgba(11,26,21,0.85)'; c.lineWidth = 14; c.stroke();
+    cuoLine(c, rub); c.strokeStyle = '#8a4a36'; c.lineWidth = 11; c.stroke();
+    c.save(); c.translate(-2, -2.5); cuoLine(c, rub); c.strokeStyle = 'rgba(255,200,170,0.3)'; c.lineWidth = 2.5; c.stroke(); c.restore();
+    /* 倒吸：石灰水從導管口沿導管往回爬（液柱前緣亮一點） */
     if (CUO.suck > 0.001) {
       const rev = pts.slice().reverse(), total = cuoPolyLen(rev);
-      let left = CUO.suck * total;
-      c.strokeStyle = 'rgba(236,236,230,0.9)'; c.lineWidth = 5;
-      c.beginPath(); c.moveTo(rev[0].x, rev[0].y);
-      for (let i = 1; i < rev.length && left > 0; i++) {
-        const d = Math.hypot(rev[i].x - rev[i - 1].x, rev[i].y - rev[i - 1].y);
-        const k = Math.min(1, left / d);
-        c.lineTo(rev[i - 1].x + (rev[i].x - rev[i - 1].x) * k, rev[i - 1].y + (rev[i].y - rev[i - 1].y) * k);
-        left -= d;
+      const col = cuoLimeCol(0.25), walk = cuoWalk(rev, Math.min(1, CUO.suck * 1.12) * total);
+      /* 橡皮管不透明，看不到裡面；玻璃段才畫液柱 */
+      const inRub = p => { for (let i = g1; i <= r1; i++) if (Math.hypot(pts[i].x - p.x, pts[i].y - p.y) < 7) return true; return false; };
+      c.strokeStyle = `rgba(${col.rgb},0.95)`; c.lineWidth = 4.2;
+      for (let i = 1; i < walk.length; i++) {
+        if (inRub(walk[i]) && inRub(walk[i - 1])) continue;
+        c.beginPath(); c.moveTo(walk[i - 1].x, walk[i - 1].y); c.lineTo(walk[i].x, walk[i].y); c.stroke();
       }
-      c.stroke();
+      /* 珊瑚色小箭頭：沿導管往試管那頭跑，標出「往回吸」的方向 */
+      if (!CUO.cracked) {
+        const wl = cuoPolyLen(walk), tt = kNow();
+        for (let s0 = (tt * 60) % 36; s0 < wl - 6; s0 += 36) {
+          const seg = cuoWalk(walk, s0), A = seg[seg.length - 1], B2 = cuoWalk(walk, s0 + 4);
+          const Bq = B2[B2.length - 1], an = Math.atan2(Bq.y - A.y, Bq.x - A.x);
+          c.save(); c.translate(A.x, A.y); c.rotate(an); c.strokeStyle = '#ff8040'; c.lineWidth = 2.5;
+          c.beginPath(); c.moveTo(-5, -9); c.lineTo(2, 0); c.lineTo(-5, 9); c.stroke(); c.restore();
+        }
+      }
+      const F = walk[walk.length - 1];
+      if (!inRub(F)) { kBlob(c, '#ffffff', F.x, F.y, 9, 0.5); c.fillStyle = `rgba(${col.rgb},1)`; c.beginPath(); c.arc(F.x, F.y, 2.6, 0, Math.PI * 2); c.fill(); }
     }
     c.restore();
   }
-  function cuoBeaker(c, t, part) {
-    const X = CU.BEAK_X, B = CU.B, w = 110, h = 118, lv = 70;
-    const x0 = X - w / 2, top = B - h, surf = B - 6 - lv + (CUO.suck > 0 ? CUO.suck * 6 : 0);
-    if (part === 'back') {
-      c.fillStyle = 'rgba(190,230,245,0.08)'; c.fillRect(x0, top, w, h);
-      c.fillStyle = 'rgba(200,238,255,0.24)'; c.fillRect(x0 + 3, surf, w - 6, B - 6 - surf);
-      if (CUO.cloud > 0) { c.fillStyle = `rgba(240,240,234,${0.82 * CUO.cloud})`; c.fillRect(x0 + 3, surf, w - 6, B - 6 - surf); }
-      c.fillStyle = 'rgba(230,245,255,0.55)'; c.fillRect(x0 + 3, surf, w - 6, 2);
-      /* 氣泡 */
-      c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1.4;
-      CUO.bubbles.forEach(b => { c.beginPath(); c.arc(b.x, b.y, b.r, 0, Math.PI * 2); c.stroke(); });
-    } else {
-      c.strokeStyle = 'rgba(220,240,255,0.75)'; c.lineWidth = 2.5;
-      c.beginPath(); c.moveTo(x0 - 6, top - 5); c.lineTo(x0, top); c.lineTo(x0, B - 4); c.quadraticCurveTo(x0, B, x0 + 4, B);
-      c.lineTo(x0 + w - 4, B); c.quadraticCurveTo(x0 + w, B, x0 + w, B - 4); c.lineTo(x0 + w, top); c.stroke();
-      c.strokeStyle = 'rgba(230,245,255,0.5)'; c.lineWidth = 1.5;
-      for (let k = 1; k <= 4; k++) { c.beginPath(); c.moveTo(x0 + w - 16, B - 6 - k * 22); c.lineTo(x0 + w - 4, B - 6 - k * 22); c.stroke(); }
-      c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(x0 + 8, top + 12, 4, h - 30);
-    }
+  /* 燒杯＋石灰水（ChemGlass.beaker）：導管口冒泡、混濁從導管口附近擴散到整杯 */
+  function cuoBeaker(c, t) {
+    const X = CU.BEAK_X, col = cuoLimeCol(0), lv = CU.LEVEL - CUO.suck * 0.06;
+    ChemGlass.beaker(c, {
+      x: X, y: CU.B, w: 130, h: 150, level: lv, col: col.rgb, colA: col.a,
+      inner: (cc, g) => {
+        cc.save(); cc.beginPath(); cc.rect(g.x0, g.surfY + 1, g.w, g.bot - g.surfY + 30); cc.clip();
+        /* 混濁：導管口附近先變白，再往外擴散 */
+        if (CUO.cloud > 0.01 && CUO.endY > g.surfY) {
+          const k = CUO.cloud, R0 = 16 + 150 * Math.pow(k, 0.8);
+          for (let i = 0; i < 14; i++) {
+            const an = cuoH(i) * Math.PI * 2 + t * 0.15 * (i % 2 ? 1 : -1), rr = R0 * (0.15 + 0.75 * cuoH(i + 20));
+            const x = X + Math.cos(an) * rr * 0.9, y = CUO.endY - 6 + Math.sin(an) * rr * 0.55 - (cuoH(i + 40) * 30 * k);
+            const a = (0.5 + 0.3 * Math.sin(t * 0.7 + i)) * Math.min(1, k * 2.4) * (1 - col.m * 0.7);
+            const rg = cc.createRadialGradient(x, y, 0, x, y, 18 + 26 * k);
+            rg.addColorStop(0, `rgba(244,244,236,${a.toFixed(3)})`); rg.addColorStop(1, 'rgba(244,244,236,0)');
+            cc.fillStyle = rg; cc.beginPath(); cc.arc(x, y, 18 + 26 * k, 0, Math.PI * 2); cc.fill();
+          }
+        }
+        /* 氣泡 */
+        CUO.bubbles.forEach(b => {
+          cc.strokeStyle = 'rgba(255,255,255,0.9)'; cc.lineWidth = 1.3; cc.beginPath(); cc.arc(b.x, b.y, b.r, 0, Math.PI * 2); cc.stroke();
+          cc.fillStyle = 'rgba(255,255,255,0.55)'; cc.beginPath(); cc.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.3, 0, Math.PI * 2); cc.fill();
+          if (b.co2 && CUO.cloud > 0.02) kBlob(cc, '#f4f4ec', b.x, b.y + 6, 8, 0.25);
+        });
+        cc.restore();
+        /* 水面破泡的小圈 */
+        CUO.pops.forEach(p => {
+          const k = p.k; cc.strokeStyle = `rgba(240,252,255,${(0.8 * (1 - k)).toFixed(2)})`; cc.lineWidth = 1.2;
+          cc.beginPath(); cc.ellipse(p.x, g.surfY, 3 + k * 12, (3 + k * 12) * 0.25, 0, 0, Math.PI * 2); cc.stroke();
+        });
+        /* 抬起後導管口滴下的水 */
+        CUO.drips.forEach(d => { cc.fillStyle = `rgba(${col.rgb},0.95)`; cc.beginPath(); cc.ellipse(d.x, d.y, 2.4, 3.2, 0, 0, Math.PI * 2); cc.fill(); });
+      }
+    });
   }
-  function cuoPaper(c) {
+  function cuoPaper(c, t) {
     if (!CUO.pourOn && CUO.pile <= 0) return;
     const { x, y } = CU.PAPER;
+    ChemGlass.shadow(c, x, y + 4, 150, 0.5);
     c.fillStyle = '#f4f1e8';
-    c.beginPath(); c.moveTo(x - 72, y + 4); c.lineTo(x + 60, y + 4); c.lineTo(x + 72, y - 6); c.lineTo(x - 60, y - 6); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(x - 62, y + 4); c.lineTo(x + 50, y + 4); c.lineTo(x + 62, y - 6); c.lineTo(x - 50, y - 6); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(180,170,150,0.7)'; c.lineWidth = 1; c.stroke();
     if (CUO.pile > 0) {
-      const k = CUO.pile, w = 46 * k, h = 14 * k;
-      c.fillStyle = '#1c1c1f';
-      c.beginPath(); c.ellipse(x, y - 2, w, h * 0.55, 0, Math.PI, 0); c.fill();
-      c.beginPath(); c.moveTo(x - w, y - 2); c.quadraticCurveTo(x, y - 2 - h * 1.6, x + w, y - 2); c.closePath(); c.fill();
-      CUO_GRAIN.slice(0, 40).forEach(g => {
-        if (!g.red) return;
-        const gx = x + g.x * w * 0.85, gy = y - 3 - g.y * h * 0.9 * (1 - Math.abs(g.x));
-        c.fillStyle = '#d6683a'; c.beginPath(); c.arc(gx, gy, g.s * 0.8 * k, 0, Math.PI * 2); c.fill();
+      const k = CUO.pile, w = 50 * k, h = 16 * k;
+      const g = c.createLinearGradient(0, y - 2 - h * 1.6, 0, y);
+      g.addColorStop(0, '#3a3d41'); g.addColorStop(1, '#17181a');
+      c.fillStyle = g;
+      c.beginPath(); c.moveTo(x - w, y - 1); c.quadraticCurveTo(x - w * 0.4, y - 2 - h * 1.5, x, y - 2 - h * 1.6); c.quadraticCurveTo(x + w * 0.4, y - 2 - h * 1.5, x + w, y - 1); c.closePath(); c.fill();
+      CUO_GRAIN.slice(0, 50).forEach((gr, i) => {
+        const gx = x + gr.x * w * 0.85, gy = y - 2 - gr.y * h * 1.4 * (1 - Math.abs(gr.x));
+        if (gr.red) {
+          c.fillStyle = CU_COL.cu; c.beginPath(); c.arc(gx, gy, gr.s * 0.9 * k, 0, Math.PI * 2); c.fill();
+          c.fillStyle = `rgba(255,210,170,${(0.4 + 0.3 * Math.sin(t * 2 + i)).toFixed(2)})`; c.beginPath(); c.arc(gx - 0.5, gy - 0.5, gr.s * 0.35 * k, 0, Math.PI * 2); c.fill();
+        } else if (i % 3 === 0) { c.fillStyle = 'rgba(160,168,172,0.6)'; c.beginPath(); c.arc(gx, gy, 0.9, 0, Math.PI * 2); c.fill(); }
       });
     }
   }
+  /* 試管夾：倒粉末時夾住試管（木柄＋金屬夾） */
+  function cuoHolder(c) {
+    if (CUO.grip <= 0.01) return;
+    const P = CUO.pose, G = cuoPt(CU.CLAMP_D, 0, P);
+    let nx = -Math.sin(P.a), ny = Math.cos(P.a); if (ny > 0) { nx = -nx; ny = -ny; }
+    c.save(); c.globalAlpha = kClamp(CUO.grip * 2, 0, 1); c.lineCap = 'round';
+    const R = CU.R + 3, A = { x: G.x + nx * R, y: G.y + ny * R }, Bn = { x: G.x + nx * (R + 34), y: G.y + ny * (R + 34) }, E = { x: G.x + nx * (R + 110), y: G.y + ny * (R + 110) };
+    c.strokeStyle = 'rgba(11,26,21,0.85)'; c.lineWidth = 15; c.beginPath(); c.moveTo(Bn.x, Bn.y); c.lineTo(E.x, E.y); c.stroke();
+    c.strokeStyle = '#b07c4c'; c.lineWidth = 12; c.beginPath(); c.moveTo(Bn.x, Bn.y); c.lineTo(E.x, E.y); c.stroke();
+    c.strokeStyle = 'rgba(255,225,180,0.45)'; c.lineWidth = 3; c.beginPath(); c.moveTo(Bn.x - 3, Bn.y); c.lineTo(E.x - 3, E.y); c.stroke();
+    c.strokeStyle = '#c9d3d8'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(A.x, A.y); c.lineTo(Bn.x, Bn.y); c.stroke();
+    /* 夾住試管的金屬環 */
+    c.translate(G.x, G.y); c.rotate(P.a);
+    c.strokeStyle = '#c9d3d8'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(-6, -CU.R - 3); c.lineTo(-6, CU.R + 3); c.moveTo(6, -CU.R - 3); c.lineTo(6, CU.R + 3); c.stroke();
+    c.restore();
+  }
   function cuoFalling(c) {
-    CUO.falling.forEach(f => { c.fillStyle = f.red ? '#d6683a' : '#1c1c1f'; c.beginPath(); c.arc(f.x, f.y, f.r, 0, Math.PI * 2); c.fill(); });
+    CUO.falling.forEach(f => { c.fillStyle = f.red ? CU_COL.cu : '#202225'; c.beginPath(); c.arc(f.x, f.y, f.r, 0, Math.PI * 2); c.fill(); });
   }
 
   /* ── 放大鏡：加熱時看「微觀」，倒出來之後看「白紙上的粉末」 ── */
   function cuoMagnifier(c, t) {
     const M = CU.MAG, loupe = CUO.loupe;
-    const show = CUO.powder > 0.5 || CUO.pile > 0;
+    const show = (CUO.powder > 0.5 && !CUO.pourOn) || (CUO.pile > 0 && loupe > 0.5);
     if (!show) return;
-    const target = loupe > 0.5 ? { x: CU.PAPER.x, y: CU.PAPER.y - 6 } : cuoPt(64, CU.R - 6, CUO.pose);
+    const target = loupe > 0.5 ? { x: CU.PAPER.x, y: CU.PAPER.y - 8 } : cuoPt(CU.HOT_D, CU.R - 8, CUO.pose);
     c.save();
-    c.setLineDash([6, 6]); c.strokeStyle = 'rgba(246,243,234,0.4)'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(M.x - M.r * 0.7, M.y + M.r * 0.7); c.lineTo(target.x, target.y); c.stroke();
-    c.beginPath(); c.moveTo(M.x + M.r * 0.7, M.y + M.r * 0.7); c.lineTo(target.x, target.y); c.stroke();
+    c.setLineDash([6, 6]); c.strokeStyle = 'rgba(246,243,234,0.45)'; c.lineWidth = 1.5;
+    const ang = Math.atan2(target.y - M.y, target.x - M.x);
+    [-1, 1].forEach(s => { const a2 = ang + s * 1.15; c.beginPath(); c.moveTo(M.x + Math.cos(a2) * M.r, M.y + Math.sin(a2) * M.r); c.lineTo(target.x, target.y); c.stroke(); });
+    c.setLineDash([]);
+    c.strokeStyle = 'rgba(255,224,102,0.8)'; c.lineWidth = 2; c.beginPath(); c.arc(target.x, target.y, 12, 0, Math.PI * 2); c.stroke();
     c.restore();
     c.save();
     c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2);
     c.fillStyle = '#0b1a15'; c.fill();
     c.save(); c.clip();
     if (loupe > 0.5) {
-      /* 白紙上的粉末放大：黑色顆粒中夾著紅棕色的銅 */
+      /* 白紙上的粉末放大：黑色顆粒中夾著紅棕色、有金屬光澤的銅粒 */
       c.fillStyle = '#efe9da'; c.fillRect(M.x - M.r, M.y - M.r, M.r * 2, M.r * 2);
-      CUO_GRAIN.forEach(g => {
-        const gx = M.x + g.x * M.r * 0.9, gy = M.y - M.r * 0.7 + g.y * M.r * 1.5;
-        c.fillStyle = g.red ? '#d6683a' : '#1f1f22';
-        c.beginPath(); c.arc(gx, gy, g.s * 2.2, 0, Math.PI * 2); c.fill();
+      CUO_GRAIN.forEach((g, i) => {
+        const gx = M.x + g.x * M.r * 0.95, gy = M.y - M.r * 0.8 + g.y * M.r * 1.6, r = g.s * 2.6;
+        const col = g.red ? CU_COL.cu : '#25272a';
+        const rg = c.createRadialGradient(gx - r * 0.35, gy - r * 0.35, r * 0.1, gx, gy, r);
+        rg.addColorStop(0, g.red ? '#f2a47a' : '#5a5f63'); rg.addColorStop(0.6, col); rg.addColorStop(1, g.red ? '#6e2c14' : '#0f1011');
+        c.fillStyle = rg; c.beginPath(); c.ellipse(gx, gy, r * (1 + cuoH(i) * 0.3), r, cuoH(i + 5) * 3, 0, Math.PI * 2); c.fill();
         if (g.red) {
-          /* 銅的金屬光澤：高光一閃一閃 */
-          const a = 0.45 + 0.4 * Math.sin(t * 2.4 + g.x * 9 + g.y * 7);
-          c.fillStyle = `rgba(255,225,190,${a.toFixed(2)})`; c.beginPath(); c.arc(gx - g.s * 0.6, gy - g.s * 0.6, g.s * 0.7, 0, Math.PI * 2); c.fill();
+          const a = 0.35 + 0.45 * Math.max(0, Math.sin(t * 2.4 + g.x * 9 + g.y * 7));
+          c.fillStyle = `rgba(255,232,200,${a.toFixed(2)})`; c.beginPath(); c.arc(gx - r * 0.35, gy - r * 0.4, r * 0.28, 0, Math.PI * 2); c.fill();
         }
       });
     } else {
       cuoMicro(c, t);
     }
     c.restore();
-    c.strokeStyle = '#f6f3ea'; c.lineWidth = 4;
-    c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.stroke();
+    /* 鏡框：金屬圈＋玻璃反光 */
+    c.strokeStyle = '#3c4a48'; c.lineWidth = 9; c.beginPath(); c.arc(M.x, M.y, M.r + 2, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = '#f6f3ea'; c.lineWidth = 3.5; c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 5; c.beginPath(); c.arc(M.x, M.y, M.r - 8, Math.PI * 1.08, Math.PI * 1.38); c.stroke();
     c.restore();
-    const cap = loupe > 0.5
-      ? [tr('放大鏡：倒在白紙上的粉末', 'Magnified: the powder on white paper'), tr('黑色粉末裡夾著紅棕色的銅', 'Red-brown copper among the black powder')]
-      : [tr('微觀：碳搶走氧化銅的氧', 'Micro view: carbon grabs oxygen from CuO'), null];
-    e_txt(c, cap[0], M.x + M.r + 16, 58, '#ffe066', 19, 'left', 440);
-    if (cap[1]) e_txt(c, cap[1], M.x + M.r + 16, 90, '#f6f3ea', 18, 'left', 440);
-    else kRich(c, '2 CuO + C → 2 Cu + CO_2', M.x + M.r + 16, 92, 19, '#f6f3ea', 'left');
-  }
-  /* 三組「2 CuO + C → 2 Cu + CO₂」，照加熱進度一組一組發生 */
-  function cuoMicro(c, t) {
-    const M = CU.MAG, r = 11;
-    for (let i = 0; i < 3; i++) {
-      const q = kClamp(CUO.p * 3.3 - i * 1.05, 0, 1);
-      const cx = M.x - 48 + i * 48, cy = M.y + 16 + (i % 2) * 20 - 10;
-      const cu1 = { x: cx - 14, y: cy + 16 }, cu2 = { x: cx + 14, y: cy + 16 };
-      const o1h = { x: cu1.x, y: cu1.y - 17 }, o2h = { x: cu2.x, y: cu2.y - 17 };
-      const c0 = { x: cx, y: cy - 44 };
-      /* 碳靠近 → 兩顆氧離開銅、黏到碳上 → 二氧化碳飄走；銅留下來 */
-      const a = kEase(kClamp(q / 0.35, 0, 1)), b = kEase(kClamp((q - 0.35) / 0.25, 0, 1)), d = kEase(kClamp((q - 0.6) / 0.4, 0, 1));
-      const cc = { x: c0.x, y: kLerp(c0.y, cy - 8, a) - d * 70 };
-      const o1 = { x: kLerp(o1h.x, cc.x - 17, b), y: kLerp(o1h.y, cc.y, b) };
-      const o2 = { x: kLerp(o2h.x, cc.x + 17, b), y: kLerp(o2h.y, cc.y, b) };
-      if (b >= 1) { o1.y = cc.y; o2.y = cc.y; }
-      const fade = 1 - d * 0.85;
-      kAtom(c, 'Cu', kLerp(cu1.x, cx - 10, d), cu1.y, r + 1);
-      kAtom(c, 'Cu', kLerp(cu2.x, cx + 10, d), cu2.y, r + 1);
-      /* 二氧化碳飄走之後就不畫了；淡到看不清楚的時候，字也不寫（第十定律 10.4） */
-      if (d < 0.98) {
-        const al = b > 0.95 ? fade : 1, lab = al > 0.6;
-        kAtom(c, 'O', o1.x, o1.y, r - 1, { alpha: al, label: lab });
-        kAtom(c, 'O', o2.x, o2.y, r - 1, { alpha: al, label: lab });
-        kAtom(c, 'C', cc.x, cc.y, r, { alpha: fade, label: fade > 0.6 });
-      }
-      if (d > 0.95) { c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ffb070', cx, cu1.y, 20, 0.25 + 0.1 * Math.sin(t * 4 + i)); c.restore(); }
+    const X0 = M.x + M.r + 20;
+    if (loupe > 0.5) {
+      e_txt(c, tr('放大鏡：倒在白紙上的粉末', 'Magnifier: powder on white paper'), X0, 58, '#ffe066', 22, 'left', 600);
+      e_txt(c, tr('黑色粉末裡夾著紅棕色的銅粒', 'Red-brown copper grains among the black'), X0, 94, '#f6f3ea', 22, 'left', 600);
+    } else {
+      e_txt(c, tr('微觀：碳搶走氧化銅的氧', 'Micro view: carbon grabs oxygen from CuO'), X0, 58, '#ffe066', 22, 'left', 600);
+      kRich(c, '2 CuO + C → 2 Cu + CO_2', X0, 94, 22, '#f6f3ea', 'left');
     }
+  }
+  /* 三組「2 CuO + C → 2 Cu + CO₂」，照加熱進度一組一組發生；背景是還沒反應的 CuO 與 C */
+  function cuoMicro(c, t) {
+    const M = CU.MAG, r = 14;
+    /* 背景：最下面一排淡淡的、還沒輪到的 CuO 與 C */
+    c.save(); c.globalAlpha = 0.3;
+    for (let i = 0; i < 5; i++) {
+      const x = M.x - 64 + i * 32, y = M.y + 64 + (i % 2) * 4;
+      if (i === 2) e_ball(c, x, y, 9, K_ATOM.C);
+      else { e_ball(c, x - 6, y, 9, K_ATOM.Cu); e_ball(c, x + 8, y - 4, 7, K_ATOM.O); }
+    }
+    c.restore();
+    const bond = (a, b, al) => { if (al <= 0.02) return; c.save(); c.globalAlpha *= al; c.strokeStyle = 'rgba(246,243,234,0.8)'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.restore(); };
+    for (let i = 0; i < 2; i++) {
+      /* 兩組：2 CuO + C → 2 Cu + CO₂，照加熱進度先後發生 */
+      const q = kClamp(CUO.p * 2.2 - i * 0.9, 0, 1);
+      const cx = M.x - 38 + i * 76, cy = M.y + 22;
+      const cu1 = { x: cx - 15, y: cy + 14 }, cu2 = { x: cx + 15, y: cy + 14 };
+      const o1h = { x: cu1.x, y: cu1.y - 25 }, o2h = { x: cu2.x, y: cu2.y - 25 };
+      const c0 = { x: cx, y: cy - 66 };
+      /* 碳靠近 → 兩顆氧離開銅、接到碳上 → 二氧化碳飄走；銅留下來 */
+      const a = kEase(kClamp(q / 0.35, 0, 1)), b = kEase(kClamp((q - 0.35) / 0.25, 0, 1)), d = kEase(kClamp((q - 0.6) / 0.4, 0, 1));
+      const cc = { x: c0.x + d * 14 * (i ? 1 : -1), y: kLerp(c0.y, cy - 20, a) - d * 58 };
+      const o1 = { x: kLerp(o1h.x, cc.x - 25, b), y: kLerp(o1h.y, cc.y, b) };
+      const o2 = { x: kLerp(o2h.x, cc.x + 25, b), y: kLerp(o2h.y, cc.y, b) };
+      const fade = 1 - d * 0.9;
+      const p1 = { x: kLerp(cu1.x, cx - 13, d), y: cu1.y }, p2 = { x: kLerp(cu2.x, cx + 13, d), y: cu2.y };
+      bond(p1, o1, 1 - b / 0.5); bond(p2, o2, 1 - b / 0.5);
+      bond(p1, p2, (d - 0.3) * 1.4 * 0.6);
+      kAtom(c, 'Cu', p1.x, p1.y, r);
+      kAtom(c, 'Cu', p2.x, p2.y, r);
+      if (d < 0.98) {
+        bond(o1, cc, fade * (b - 0.5) * 2); bond(cc, o2, fade * (b - 0.5) * 2);
+        const lab = fade > 0.6;
+        kAtom(c, 'O', o1.x, o1.y, r - 2, { alpha: fade, label: lab });
+        kAtom(c, 'O', o2.x, o2.y, r - 2, { alpha: fade, label: lab });
+        kAtom(c, 'C', cc.x, cc.y, r - 1, { alpha: fade, label: lab });
+      }
+      if (b > 0.95 && d > 0.02 && d < 0.9) kPlateRich(c, 'CO_2', cc.x, cc.y + 34, 22, '#4dd2ff', 'center');
+      /* 新生成的銅：一閃一閃的銅光 */
+      if (d > 0.9) { c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ffb070', cx, cu1.y, 30, 0.25 + 0.1 * Math.sin(t * 4 + i)); c.restore(); }
+    }
+  }
+  /* 燒杯旁的小牌子：冒出來的是什麼氣體 */
+  function cuoTags(c, t) {
+    const n = CUO.cur ? CUO.cur.n : '';
+    let l1 = null, l2 = null, col = '#f6f3ea';
+    if (n === 'suck' || CUO.cracked) { l1 = tr('倒吸！', 'Suck-back!'); l2 = tr('石灰水被吸回', 'Flowing back'); col = '#ff8040'; }
+    else if ((n === 'preheat' || (n === 'react' && CUO.p < 0.18)) && CUO.endY > 360) { l1 = tr('氣泡：空氣', 'Bubbles: air'); l2 = tr('石灰水仍澄清', 'Still clear'); col = '#4dd2ff'; }
+    else if (n === 'react' || (CUO.reacted && !CUO.tubeOut && CUO.cloud > 0.5)) { l1 = 'CO_2'; l2 = tr('石灰水變混濁', 'Turns milky'); col = '#ffe066'; }
+    if (!l1) return;
+    const x = 948, y = 300;
+    const w = Math.max(kRichW(c, l1, 22), e_w(c, l2, 22));
+    c.fillStyle = 'rgba(13,32,26,0.86)'; e_rr(c, x - w - 12, y - 28, w + 22, 70, 8); c.fill();
+    c.strokeStyle = col; c.lineWidth = 1.5; c.stroke();
+    kRich(c, l1, x, y, 22, col, 'right');
+    e_txt(c, l2, x, y + 32, '#f6f3ea', 22, 'right');
   }
 
   function cuoLabels(c) {
-    const y = 500, col = '#cfdad5';
-    e_txt(c, tr('酒精燈', 'Alcohol lamp'), CUO.lampX, y, col, 18, 'center');
-    e_txt(c, tr('火柴', 'Matches'), CU.BOX_X + 6, y, col, 18, 'center');
-    e_txt(c, tr('鐵架', 'Ring stand'), 560, y, col, 18, 'center');
-    e_txt(c, tr('澄清石灰水', 'Limewater'), CU.BEAK_X, y, col, 18, 'center');
-    if (CUO.pile > 0 || CUO.pourOn) e_txt(c, tr('白紙', 'White paper'), CU.PAPER.x, y, col, 18, 'center');
-    if (!(CUO.goggles && CUO.gog >= 1)) e_txt(c, tr('護目鏡', 'Goggles'), CU.GOG.x, 152, col, 17, 'center');
+    const y1 = 478, y2 = 516, col = '#cfdad5';
+    e_txt(c, tr('酒精燈', 'Alcohol lamp'), CUO.lampX, y1, col, 22, 'center');
+    e_txt(c, tr('火柴', 'Matches'), CU.BOX_X, y2, col, 22, 'center');
+    e_txt(c, tr('鐵架', 'Ring stand'), CU.STAND_X + 50, y2, col, 22, 'center');
+    e_txt(c, cuoMilk() > 0.5 ? tr('石灰水（混濁）', 'Limewater (milky)') : tr('澄清石灰水', 'Limewater'), CU.BEAK_X, y1, col, 22, 'center');
+    if (CUO.pile > 0 || CUO.pourOn) e_txt(c, tr('白紙', 'White paper'), CU.PAPER.x, y2, col, 22, 'center');
+    if (!(CUO.goggles && CUO.gog >= 1)) e_txt(c, tr('護目鏡', 'Goggles'), CU.GOG.x, 152, col, 22, 'center');
   }
 
-  /* ── 每一格：氣泡、倒吸、倒粉末 ── */
+  /* ── 每一格：氣泡、破泡、滴水、倒粉末 ── */
   function cuoStep(t, dt) {
     const k = kClamp(dt * 60, 0, 3), n = CUO.cur ? CUO.cur.n : '';
     const inWater = CUO.stop >= 1 && CUO.endY > 360;
-    if (n === 'react' && inWater && Math.random() < (CUO.p < 0.15 ? 0.5 : 0.28)) {
-      CUO.bubbles.push({ x: CU.BEAK_X + (Math.random() - 0.5) * 4, y: CUO.endY - 2, r: 2 + Math.random() * 3, vy: -0.9 - Math.random() * 0.8 });
+    const rate = n === 'preheat' ? 0.18 : n === 'react' ? (CUO.p < 0.18 ? 0.45 : (CUO.p > 0.92 ? 0.12 : 0.3)) : 0;
+    if (rate && inWater && Math.random() < rate * k) {
+      CUO.bubbles.push({ x: CU.BEAK_X + (Math.random() - 0.5) * 4, y: CUO.endY - 2, r: 2 + Math.random() * 3, vy: -0.9 - Math.random() * 0.8, co2: n === 'react' && CUO.p >= 0.18 });
     }
-    const surf = CU.B - 6 - 70;
+    const surf = CU.B - 130 * 0.13 - 4 - (150 - 14) * (CU.LEVEL - CUO.suck * 0.06);
     for (let i = CUO.bubbles.length - 1; i >= 0; i--) {
       const b = CUO.bubbles[i];
-      b.y += b.vy * k; b.x += Math.sin(t * 8 + i) * 0.4;
-      if (b.y < surf + 2) CUO.bubbles.splice(i, 1);
+      b.y += b.vy * k; b.x += Math.sin(t * 8 + i) * 0.4; b.vy -= 0.01 * k;
+      if (b.y < surf + 2) { CUO.bubbles.splice(i, 1); CUO.pops.push({ x: b.x, k: 0 }); }
+    }
+    for (let i = CUO.pops.length - 1; i >= 0; i--) { CUO.pops[i].k += 0.05 * k; if (CUO.pops[i].k >= 1) CUO.pops.splice(i, 1); }
+    for (let i = CUO.drips.length - 1; i >= 0; i--) {
+      const d = CUO.drips[i]; d.vy += 0.35 * k; d.y += d.vy * k;
+      if (d.y >= surf) { CUO.drips.splice(i, 1); CUO.pops.push({ x: d.x, k: 0 }); }
     }
     for (let i = CUO.falling.length - 1; i >= 0; i--) {
       const f = CUO.falling[i];
@@ -2130,71 +2070,90 @@
     if (n === 'goggles') {
       kQueue(CUO, [{ n: 'gog', d: 0.8, u: p => { CUO.gog = p; }, e: () => { CUO.goggles = true; if (typeof MGS !== 'undefined') { MGS.goggles = true; MGS.gog = 1; } } }], null, cuoUI);
     } else if (n === 'load') {
-      kQueue(CUO, [{ n: 'load', d: 2.2, u: p => { CUO.load = p; CUO.powder = kClamp((p - 0.35) / 0.3, 0, 1); },
+      kQueue(CUO, [{ n: 'load', d: 2.4, u: p => { CUO.load = p; CUO.powder = kClamp((p - 0.3) / 0.35, 0, 1); },
         e: () => { CUO.load = 1; CUO.powder = 1; CUO.loaded = true; } }], null, cuoUI);
     } else if (n === 'assemble') {
       kQueue(CUO, [
-        { n: 'stopper', d: 1.1, u: p => { CUO.stop = p; } },
-        { n: 'dip', d: 1.0, u: p => { CUO.endY = kLerp(CU.END_OUT, CU.END_IN, kEase(p)); }, e: () => { CUO.assembled = true; } }
+        { n: 'stopper', d: 1.2, u: p => { CUO.stop = p; } },
+        { n: 'dip', d: 1.2, u: p => { CUO.endY = kLerp(CU.END_OUT, CU.END_IN, kEase(p)); }, e: () => { CUO.assembled = true; } }
       ], null, cuoUI);
     } else if (n === 'light') {
       kQueue(CUO, [
-        { n: 'capOff', d: 0.6, u: p => { CUO.cap = p; } },
-        { n: 'match', d: 1.6, u: p => { CUO.match = p; }, e: () => { CUO.match = -1; CUO.lamp = true; } }
+        { n: 'capOff', d: 0.8, u: p => { CUO.cap = p; } },
+        { n: 'match', d: 1.8, u: p => { CUO.match = p; }, e: () => { CUO.match = -1; CUO.lamp = true; } }
       ], null, cuoUI);
     } else if (n === 'heat') {
       kQueue(CUO, [
-        /* 先預熱：酒精燈來回移動，讓試管均勻受熱，才不會破 */
-        { n: 'preheat', d: 1.8, u: p => { CUO.lampX = CU.LAMP_X + Math.sin(p * Math.PI * 4) * 38 * (1 - p * 0.3); CUO.glow = 0.3 * p; },
+        /* 先預熱：酒精燈來回移動，讓試管均勻受熱，才不會破；試管裡的空氣受熱膨脹，導管口開始冒泡 */
+        { n: 'preheat', d: 2.6, u: p => { CUO.lampX = CU.LAMP_X + Math.sin(p * Math.PI * 4) * 30 * (1 - p * 0.3); CUO.glow = 0.3 * p; },
           e: () => { CUO.lampX = CU.LAMP_X; } },
-        { n: 'react', d: 9, s: () => cuoSee('heat'),
+        { n: 'react', d: 10, s: () => cuoSee('heat'),
           u: p => {
             CUO.p = p; CUO.glow = 0.3 + 0.7 * Math.min(1, p * 3);
-            CUO.cloud = kClamp((p - 0.18) / 0.7, 0, 1) * 0.95;
+            CUO.cloud = kClamp((p - 0.18) / 0.72, 0, 1);
             if (CUO.cloud > 0.5) cuoSee('lime');
             if (p > 0.55) cuoSee('red');
           },
-          e: () => { CUO.p = 1; CUO.reacted = true; } }
+          e: () => { CUO.p = 1; CUO.cloud = 1; CUO.reacted = true; } }
       ], null, cuoUI);
     } else if (n === 'tubeOut' || n === 'rescue') {
       const rescue = n === 'rescue';
       if (rescue) { CUO.q = []; CUO.cur = null; CUO.rescued = true; }
       kQueue(CUO, [
-        { n: 'lift', d: 0.9, s: q => { q.s0 = CUO.suck; }, u: (p, q) => { CUO.endY = kLerp(CU.END_IN, CU.END_OUT, kEase(p)); CUO.suck = q.s0 * (1 - p); },
-          e: () => { CUO.tubeOut = true; CUO.suck = 0; if (!rescue) cuoSee('safe'); else cuoSee('near'); } }
+        { n: 'lift', d: 1.1, s: q => { q.s0 = CUO.suck; q.y0 = CUO.endY; },
+          u: (p, q) => { CUO.endY = kLerp(q.y0, CU.END_OUT, kEase(p)); CUO.suck = q.s0 * (1 - p); },
+          e: () => { CUO.tubeOut = true; CUO.suck = 0; CUO.drips.push({ x: CU.BEAK_X, y: CU.END_OUT + 3, vy: 0 }); if (!rescue) cuoSee('safe'); else cuoSee('near'); } },
+        { n: 'liftDrip', d: 0.6 }
       ], null, cuoUI);
     } else if (n === 'lampOff') {
       cuoLampOff();
     } else if (n === 'pour') {
       kQueue(CUO, [
-        { n: 'cool', d: 1.2, u: p => { CUO.glow = (1 - p) * CUO.glow; } },
-        { n: 'unplug', d: 0.8, u: p => { CUO.stop = 1 - p; }, e: () => { CUO.pourOn = true; } },
-        { n: 'pour', d: 2.8, s: q => { q.f = { ...CUO.pose }; },
+        { n: 'cool', d: 1.4, s: q => { q.g0 = CUO.glow; }, u: (p, q) => { CUO.glow = (1 - p) * q.g0; } },
+        { n: 'unplug', d: 1.0, u: p => { CUO.stop = 1 - p; }, e: () => { CUO.pourOn = true; } },
+        { n: 'pour', d: 3.2, s: q => { q.f = { ...CUO.pose }; },
           u: (p, q) => {
-            const e = kEase(kClamp(p / 0.55, 0, 1)), A1 = 138 * Math.PI / 180;
-            CUO.pose = { x: kLerp(q.f.x, 285, e), y: kLerp(q.f.y, 240, e) - Math.sin(Math.PI * e) * 60, a: kLerp(q.f.a, A1, e) };
-            if (p > 0.5 && CUO.powder > 0) {
-              CUO.powder = Math.max(0, CUO.powder - 0.012);
+            /* 用試管夾把試管從鐵架上取下、移到白紙上方傾斜倒出 */
+            CUO.grip = kClamp(p / 0.15, 0, 1);
+            const e = kEase(kClamp((p - 0.1) / 0.5, 0, 1)), A1 = 115 * Math.PI / 180;
+            const M = { x: CU.PAPER.x - 2, y: 380 }, dir = { x: Math.cos(A1), y: Math.sin(A1) };
+            const tgt = { x: M.x - CU.L * dir.x, y: M.y - CU.L * dir.y, a: A1 };
+            CUO.pose = { x: kLerp(q.f.x, tgt.x, e), y: kLerp(q.f.y, tgt.y, e) - Math.sin(Math.PI * e) * 70, a: kLerp(q.f.a, tgt.a, e) };
+            if (p > 0.62 && CUO.powder > 0) {
+              CUO.powder = Math.max(0, CUO.powder - 0.014);
               const m = cuoPt(CU.L, 0);
               for (let j = 0; j < 2; j++) CUO.falling.push({ x: m.x + (Math.random() - 0.5) * 10, y: m.y + 4, vx: (Math.random() - 0.5) * 0.6, vy: 0.5, r: 1.3 + Math.random() * 1.6, red: Math.random() < 0.3 });
             }
           },
           e: () => { CUO.powder = 0; } },
-        { n: 'settle', d: 0.8, e: () => { CUO.pile = Math.max(CUO.pile, 1); CUO.loupe = 1; CUO.poured = true; cuoSee('paper'); } }
+        { n: 'settle', d: 1.4, s: q => { q.f = { ...CUO.pose }; },
+          u: (p, q) => {
+            /* 倒完把空試管放回鐵架 */
+            const e = kEase(p), T = CU.TUBE0;
+            CUO.pose = { x: kLerp(q.f.x, T.x, e), y: kLerp(q.f.y, T.y, e) - Math.sin(Math.PI * e) * 50, a: kLerp(q.f.a, T.a, e) };
+            CUO.grip = 1 - kClamp((p - 0.8) / 0.2, 0, 1);
+            if (p > 0.3) CUO.loupe = 1;
+          },
+          e: () => { CUO.pose = { ...CU.TUBE0 }; CUO.grip = 0; CUO.pile = Math.max(CUO.pile, 1); CUO.loupe = 1; CUO.poured = true; cuoSee('paper'); } }
       ], null, cuoUI);
     } else if (n === 'again') {
       cuoReset();
     }
   }
-  /* 熄滅酒精燈：導管還在石灰水裡就熄燈 → 試管冷卻、氣體收縮 → 石灰水倒吸 */
+  /* 熄滅酒精燈：導管還在石灰水裡就熄燈 → 試管冷卻、氣體收縮 → 石灰水沿導管倒吸 → 流進熱試管 → 試管破裂 */
   function cuoLampOff() {
     if (!CUO.lamp || !CUO.reacted || (CUO.cur && CUO.cur.n !== 'suck')) return;
     const danger = !CUO.tubeOut;
-    const seq = [{ n: 'capOn', d: 0.8, u: p => { CUO.cap = 1 - p; CUO.capping = kClamp((p - 0.55) / 0.4, 0, 1); },
-      e: () => { CUO.lamp = false; CUO.lampOut = true; CUO.capping = 0; CUO.cap = 0; } }];
-    if (danger) seq.push({ n: 'suck', d: 4.0, u: p => { CUO.suck = Math.pow(p, 1.4); CUO.glow *= 0.99; },
-      e: () => { CUO.suck = 1; CUO.cracked = true; cuoSee('crack'); } });
-    else seq.push({ n: 'offDone', d: 0.01, e: () => cuoSee('safeOff') });
+    const seq = [{ n: 'capOn', d: 0.9, u: p => { CUO.cap = 1 - p; CUO.capping = kClamp((p - 0.55) / 0.4, 0, 1); },
+      e: () => { CUO.lamp = false; CUO.lampOut = true; CUO.capping = 0; CUO.cap = 0; CUO.wisp = kNow(); } }];
+    if (danger) seq.push({ n: 'suck', d: 5.0, s: q => { q.g0 = CUO.glow; },
+      u: (p, q) => {
+        CUO.glow = q.g0 * (1 - 0.5 * p);
+        CUO.suck = Math.pow(kClamp(p / 0.8, 0, 1), 1.3);
+        CUO.steam = kClamp((p - 0.72) / 0.28, 0, 1);
+      },
+      e: () => { CUO.suck = 1; CUO.steam = 1; CUO.cracked = true; CUO.crackT = kNow(); cuoSee('crack'); } });
+    else seq.push({ n: 'offDone', d: 1.2, e: () => cuoSee('safeOff') });
     kQueue(CUO, seq, null, cuoUI);
   }
   function cuoReset() {
@@ -2203,7 +2162,8 @@
       loaded: false, assembled: false, reacted: false, tubeOut: false, lampOut: false, poured: false, cracked: false, rescued: false,
       q: [], cur: null, cap: CUO.lamp ? 1 : 0, match: -1, lampX: CU.LAMP_X, capping: 0,
       load: 0, stop: 0, endY: CU.END_OUT, p: 0, glow: 0, cloud: 0, suck: 0,
-      pose: { ...CU.TUBE0 }, powder: 0, pile: 0, pourOn: false, loupe: 0, bubbles: [], falling: [], seen: {}
+      pose: { ...CU.TUBE0 }, powder: 0, pile: 0, pourOn: false, loupe: 0, bubbles: [], falling: [], seen: {},
+      pops: [], drips: [], wisp: -9, steam: 0, grip: 0, crackT: -9
     });
     cuoNote(); cuoUI(true);
   }
@@ -2212,10 +2172,10 @@
   /* ══════════ 點得到的器材 ══════════ */
   const CUO_ZONE = {
     gog: { x: CU.GOG.x - 65, y: 30, w: 130, h: 96 },
-    tube: { x: 200, y: 220, w: 300, h: 80 },
-    lamp: { x: 225, y: 300, w: 150, h: 132 },
-    end: { x: 640, y: 280, w: 120, h: 152 },
-    paper: { x: 20, y: 380, w: 150, h: 60 }
+    tube: { x: 175, y: 222, w: 350, h: 82 },
+    lamp: { x: CU.LAMP_X - 72, y: 300, w: 144, h: 132 },
+    end: { x: 656, y: 160, w: 144, h: 272 },
+    paper: { x: 70, y: 380, w: 150, h: 60 }
   };
   function cuoAct() {
     const n = cuoNext();
