@@ -263,6 +263,8 @@
     <link rel="stylesheet" href="assets/home_nav_1011_v1.css">
     <link rel="stylesheet" href="assets/back_nav_1025_v1.css">
     <link rel="stylesheet" href="assets/biology/lesson_quiz_static_1026_v1.css?v=20261028-q1">
+<link rel="stylesheet" href="assets/lesson_ui_organics_1207_v1.css?v=20261207-c">
+<link rel="stylesheet" href="assets/density_ui_1207_v1.css?v=20261207-a">
 </head>
 <body class="intro-locked mode-student">
 
@@ -325,7 +327,7 @@
         <div class="hook-box" id="hookBox">
             <div class="xiaozhen-logo"><img src="assets/characters/xiaozhen/teaching.png" alt="曉臻老師"></div>
             <div class="hook-content">
-                <div class="hook-title" data-zh="曉臻老師說：" data-en="Ms. Xiaozhen says:">曉臻老師說：</div>
+                <div class="hook-title" data-zh="曉臻老師說" data-en="Ms. Xiaozhen says">曉臻老師說</div>
                 <div class="hook-text" data-zh="一公斤的鐵和一公斤的棉花，哪一個比較重？如果把它們切成一樣大的小方塊，誰會比較『密』？" data-en="Which is heavier, 1 kg of iron or 1 kg of cotton? If we cut both into equal small blocks, which one is denser?">一公斤的鐵和一公斤的棉花，哪一個比較重？如果把它們切成一樣大的小方塊，誰會比較『密』？</div>
             </div>
         </div>
@@ -701,13 +703,14 @@
             const activeTab = document.querySelector('.tab-content.active');
             if (!activeTab) return;
             const tabId = activeTab.id;
+            { const hb = document.getElementById('hookBox'); if (hb && activeTab.firstElementChild !== hb) activeTab.insertBefore(hb, activeTab.firstChild); }  // Hook 是分頁面板裡的第一個元素（AGENTS 2.5）
             const hookText = document.querySelector('#hookBox .hook-text');
             const hookTitle = document.querySelector('#hookBox .hook-title');
             if (hookText && hooks[tabId]) {
                 hookText.textContent = currentLang === 'en' ? hooks[tabId].en : hooks[tabId].zh;
             }
             if (hookTitle) {
-                hookTitle.textContent = currentLang === 'en' ? "Ms. Xiaozhen says:" : "曉臻老師說：";
+                hookTitle.textContent = currentLang === 'en' ? "Ms. Xiaozhen says" : "曉臻老師說";
             }
         }
 
@@ -934,37 +937,27 @@
             ctx.fillText(tr("體積 V (cm³) ➔", "Vol V (cm³) ➔"), 540, originY + 35);
             ctx.fillText("0", 50, originY + 20);
 
-            // 2. 畫三條斜直線
-            // 甲線
-            ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.moveTo(originX, originY); ctx.lineTo(260, 50); ctx.stroke();
-            ctx.fillStyle = '#f472b6'; 
-            // 雙語防斷字換行微調
-            if(currentLang === 'en') {
-                ctx.fillText("Line A", 270, 50); ctx.fillText("(Highest D)", 270, 75);
-            } else {
-                ctx.fillText("甲 (密度最大)", 270, 60);
-            }
-
-            // 乙線
-            ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.moveTo(originX, originY); ctx.lineTo(480, 50); ctx.stroke();
-            ctx.fillStyle = '#fde047'; 
-            if(currentLang === 'en') {
-                ctx.fillText("Line B", 490, 50); ctx.fillText("(Medium D)", 490, 75);
-            } else {
-                ctx.fillText("乙 (密度中等)", 490, 60);
-            }
-
-            // 丙線
-            ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.moveTo(originX, originY); ctx.lineTo(660, 130); ctx.stroke();
-            ctx.fillStyle = '#38bdf8'; 
-            if(currentLang === 'en') {
-                ctx.fillText("Line C", 550, 155); ctx.fillText("(Lowest D)", 550, 180);
-            } else {
-                ctx.fillText("丙 (密度最小)", 550, 165);
-            }
+            // 2. 刻度與三條斜直線：照真實密度按比例畫（金 19.3、鐵 7.8、鋁 2.7 g/cm³；斜率＝密度）
+            const VMAX = 40, MMAX = 200, X = v => originX + v * (590 / VMAX), Y = m => originY - m * (410 / MMAX);
+            ctx.font = 'bold 18px "JetBrains Mono", monospace'; ctx.fillStyle = '#a3b8b0'; ctx.strokeStyle = 'rgba(241,245,249,0.5)'; ctx.lineWidth = 2;
+            for (let v = 10; v < VMAX; v += 10) { ctx.beginPath(); ctx.moveTo(X(v), originY); ctx.lineTo(X(v), originY + 8); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(String(v), X(v), originY + 26); }
+            for (let m = 50; m < MMAX; m += 50) { ctx.beginPath(); ctx.moveTo(originX - 8, Y(m)); ctx.lineTo(originX, Y(m)); ctx.stroke(); ctx.textAlign = 'right'; ctx.fillText(String(m), originX - 12, Y(m) + 6); }
+            ctx.textAlign = 'left'; ctx.font = 'bold 20px Noto Sans TC, sans-serif';
+            const MV_LINES = [
+                { d: 19.3, color: '#f472b6', zh: '甲：金 19.3', en: 'A: gold 19.3' },
+                { d: 7.8,  color: '#fde047', zh: '乙：鐵 7.8', en: 'B: iron 7.8' },
+                { d: 2.7,  color: '#38bdf8', zh: '丙：鋁 2.7', en: 'C: Al 2.7' }
+            ];
+            MV_LINES.forEach(L => {
+                if (rule === 'rule1' && L.d > 10) { ctx.strokeStyle = L.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(originX, originY); ctx.lineTo(X(MMAX / L.d), Y(MMAX)); ctx.stroke(); return; }
+                const vEnd = Math.min(VMAX, MMAX / L.d), mEnd = L.d * vEnd;
+                ctx.strokeStyle = L.color; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.moveTo(originX, originY); ctx.lineTo(X(vEnd), Y(mEnd)); ctx.stroke();
+                ctx.fillStyle = L.color;
+                const lab = tr(L.zh, L.en), w = ctx.measureText(lab).width;
+                const lx = L.d > 10 ? X(vEnd) - w - 10 : Math.min(X(vEnd) + 8, 745 - w), ly = vEnd < VMAX ? Y(mEnd) + (L.d > 10 ? 22 : 8) : Y(mEnd) - 14;
+                ctx.fillText(lab, lx, ly);
+            });
 
             const textEl = document.getElementById('mvTextBox');
 
@@ -973,16 +966,16 @@
 
             if(rule === 'rule1') {
                 // 同體積比質量
-                let vx = 230;
+                let vx = X(10);
                 ctx.beginPath(); ctx.moveTo(vx, originY); ctx.lineTo(vx, 50); ctx.stroke();
-                ctx.fillStyle = '#4ade80'; ctx.fillText(tr("★ 相同體積 V", "★ Same Vol V"), vx - 50, originY + 30);
+                ctx.fillStyle = '#4ade80'; ctx.fillText(tr("★ 相同體積 V", "★ Same Vol V"), vx + 12, originY - 12);
                 
                 ctx.setLineDash([]);
                 // 三塊一樣大（同體積）的不同物質：甲＝金、乙＝鐵、丙＝鋁
                 const sameBlocks = [
-                    { y: 115, label: tr('甲：金', 'A: gold'), mat: MV_MATERIAL.gold, color: '#f472b6' },
-                    { y: 300, label: tr('乙：鐵', 'B: iron'), mat: MV_MATERIAL.iron, color: '#fde047' },
-                    { y: 370, label: tr('丙：鋁', 'C: aluminum'), mat: MV_MATERIAL.al, color: '#38bdf8' }
+                    { y: Y(193), label: tr('甲：金', 'A: gold'), mat: MV_MATERIAL.gold, color: '#f472b6' },
+                    { y: Y(78), label: tr('乙：鐵', 'B: iron'), mat: MV_MATERIAL.iron, color: '#fde047' },
+                    { y: Y(27), label: tr('丙：鋁', 'C: aluminum'), mat: MV_MATERIAL.al, color: '#38bdf8' }
                 ];
                 sameBlocks.forEach(b => {
                     drawBlock(ctx, vx, b.y, 36, b.mat);
@@ -1003,16 +996,16 @@
                 `;
             } else if(rule === 'rule2') {
                 // 同質量比體積
-                let my = 220;
+                let my = Y(100);
                 ctx.beginPath(); ctx.moveTo(originX, my); ctx.lineTo(620, my); ctx.stroke();
                 ctx.fillStyle = '#4ade80'; ctx.fillText(tr("★ 相同質量 M", "★ Same Mass M"), 80, my - 32);
 
                 ctx.setLineDash([]);
                 // 三塊同質量（各 100 g）的不同物質：邊長依體積的立方根畫（金 5.2、鐵 12.8、鋁 37.0 cm³ → 邊長比 ≈ 1 : 1.35 : 1.92）
                 const sameMass = [
-                    { x: 181, side: 24, label: tr('甲：金', 'A: gold'), mat: MV_MATERIAL.gold, color: '#f472b6' },
-                    { x: 310, side: 32, label: tr('乙：鐵', 'B: iron'), mat: MV_MATERIAL.iron, color: '#fde047' },
-                    { x: 500, side: 46, label: tr('丙：鋁', 'C: aluminum'), mat: MV_MATERIAL.al, color: '#38bdf8' }
+                    { x: X(5.2), side: 24, label: tr('甲：金', 'A: gold'), mat: MV_MATERIAL.gold, color: '#f472b6' },
+                    { x: X(12.8), side: 32, label: tr('乙：鐵', 'B: iron'), mat: MV_MATERIAL.iron, color: '#fde047' },
+                    { x: X(37), side: 46, label: tr('丙：鋁', 'C: aluminum'), mat: MV_MATERIAL.al, color: '#38bdf8' }
                 ];
                 sameMass.forEach(b => {
                     drawBlock(ctx, b.x, my, b.side, b.mat);
@@ -1036,9 +1029,9 @@
                 // 同材質的秘密：在乙線上擺三塊鐵（小 / 中 / 大），大小依體積 V 畫
                 ctx.setLineDash([]);
                 const blocks = [
-                    { x: 230, y: 300, side: 30, zh: '小塊的鐵 (78g, 10cm³)', en: 'Small iron (78g, 10cm³)', lx: 262, ly: 305 },
-                    { x: 320, y: 210, side: 40, zh: '中塊的鐵 (117g, 15cm³)', en: 'Medium iron (117g, 15cm³)', lx: 352, ly: 215 },
-                    { x: 410, y: 120, side: 50, zh: '大塊的鐵 (156g, 20cm³)', en: 'Large iron (156g, 20cm³)', lx: 452, ly: 125 }
+                    { x: X(10), y: Y(78), side: 30, zh: '小塊的鐵 (78g, 10cm³)', en: 'Small iron (78g, 10cm³)', lx: X(10) + 30, ly: Y(78) + 22 },
+                    { x: X(15), y: Y(117), side: 40, zh: '中塊的鐵 (117g, 15cm³)', en: 'Medium iron (117g, 15cm³)', lx: X(15) + 34, ly: Y(117) + 24 },
+                    { x: X(20), y: Y(156), side: 50, zh: '大塊的鐵 (156g, 20cm³)', en: 'Large iron (156g, 20cm³)', lx: X(20) + 40, ly: Y(156) + 28 }
                 ];
                 blocks.forEach(b => {
                     drawBlock(ctx, b.x, b.y, b.side, MV_MATERIAL.iron);
@@ -1089,7 +1082,7 @@ var EXP_GEO = {
   surfY: 230, hoverTop: 34,
   sizes: { big: 90, small: 50 },
   panelL: { x: 24, w: 280 }, panelR: { x: 656, w: 280 },
-  font: 22, minFont: 18, dur: 1200
+  font: 22, minFont: 18, dur: 1800
 };
 var expState = {
   liq: 'water', obj: 'wood', size: 'big', guess: null,
@@ -1109,11 +1102,19 @@ function expObjName() {
                                   : tr('小' + o.zh, 'Small ' + o.en.toLowerCase() + ' block');
 }
 function expSinks() { return EXP_OBJECTS[expState.obj].d >= EXP_LIQUIDS[expState.liq].d; }
+/* 液面高度：燒杯當圓柱（內徑 292 px），物體是邊長 h 的正方體。液體量不變，物體泡進去多少，液面就升多少（面積守恆）。 */
+var EXP_AREA = Math.PI * 146 * 146;
+function expSurfFor(top) {
+  var h = EXP_GEO.sizes[expState.size], s = EXP_GEO.surfY;
+  for (var k = 0; k < 25; k++) { var sub = Math.max(0, Math.min(h, top + h - s)); s = EXP_GEO.surfY - h * h * sub / EXP_AREA; }
+  return s;
+}
 function expFinalTop() {
   var h = EXP_GEO.sizes[expState.size];
   if (expSinks()) return EXP_GEO.floorY - 3 - h;
-  var ratio = EXP_OBJECTS[expState.obj].d / EXP_LIQUIDS[expState.liq].d; // 浸入比例
-  return EXP_GEO.surfY - h * (1 - ratio);                                 // 露出 1 − ρ物/ρ液
+  var ratio = EXP_OBJECTS[expState.obj].d / EXP_LIQUIDS[expState.liq].d; // 浸入比例（浮體：排開液體的重量＝物體重量）
+  var sFinal = EXP_GEO.surfY - h * h * (h * ratio) / EXP_AREA;           // 浮好之後液面也升高了一點
+  return sFinal - h * (1 - ratio);                                        // 露出 1 − ρ物/ρ液
 }
 
 /* 量字寬：先縮字（不低於 18px），仍放不下就以原字級換行 */
@@ -1169,12 +1170,13 @@ function expDraw() {
   // 桌面
   ctx.fillStyle = '#1c3b2b'; ctx.fillRect(0, G.floorY + 4, G.W, G.H - G.floorY - 4);
 
+  // 物體位置與液面（物體泡進去多少，液面就升多少）
+  var h = G.sizes[expState.size], cx = (G.cupL + G.cupR) / 2, top = expState.y;
+  var SY = expSurfFor(top);
   // 液體
   ctx.fillStyle = L.fill;
-  ctx.fillRect(G.cupL + 4, G.surfY, G.cupR - G.cupL - 8, G.floorY - G.surfY);
+  ctx.fillRect(G.cupL + 4, SY, G.cupR - G.cupL - 8, G.floorY - SY);
 
-  // 物體
-  var h = G.sizes[expState.size], cx = (G.cupL + G.cupR) / 2, top = expState.y;
   ctx.save();
   ctx.fillStyle = O.fill; ctx.strokeStyle = O.stroke; ctx.lineWidth = 2;
   ctx.fillRect(cx - h / 2, top, h, h); ctx.strokeRect(cx - h / 2, top, h, h);
@@ -1184,19 +1186,25 @@ function expDraw() {
   }
   ctx.restore();
   // 浸入液中的部分再蓋一層液色（顯示在液面下）
-  var subTop = Math.max(top, G.surfY), subBot = Math.min(top + h, G.floorY);
+  var subTop = Math.max(top, SY), subBot = Math.min(top + h, G.floorY);
   if (subBot > subTop) { ctx.fillStyle = L.fill; ctx.fillRect(cx - h / 2, subTop, h, subBot - subTop); }
 
   // 漣漪（動畫中物體越過液面後）
-  if (expState.phase === 'anim' && top + h > G.surfY) {
+  if (expState.phase === 'anim' && top + h > SY) {
     var p = Math.min(1, expState.elapsed / G.dur);
     ctx.strokeStyle = 'rgba(241,245,249,' + (0.6 * (1 - p)).toFixed(3) + ')'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(cx, G.surfY, h / 2 + 20 + 80 * p, 6 + 6 * p, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, SY, h / 2 + 20 + 80 * p, 6 + 6 * p, 0, 0, Math.PI * 2); ctx.stroke();
   }
 
   // 液面線
   ctx.strokeStyle = L.edge; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(G.cupL + 4, G.surfY); ctx.lineTo(G.cupR - 4, G.surfY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(G.cupL + 4, SY); ctx.lineTo(G.cupR - 4, SY); ctx.stroke();
+  if (G.surfY - SY > 1.5) {                                               // 原液面（虛線）：看得出液面升高了
+    ctx.save(); ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(253,224,71,0.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(G.cupR - 60, G.surfY); ctx.lineTo(G.cupR + 16, G.surfY); ctx.stroke(); ctx.restore();
+    expText(ctx, tr('原液面', 'Start level'), G.cupR + 20, G.surfY - 4, 140, '#fde047', { size: 20 });
+    expText(ctx, tr('液面上升', 'Level rises'), G.cupR + 20, SY - 34, 140, '#55e9ff', { size: 20 });
+  }
 
   // 燒杯（粉筆白）
   ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
@@ -1249,7 +1257,9 @@ function expTick(ts) {
     if (!expState.t0) expState.t0 = ts - expState.elapsed;
     expState.elapsed = Math.min(EXP_GEO.dur, ts - expState.t0);
     var p = expState.elapsed / EXP_GEO.dur;
-    expState.y = expState.y0 + (expState.y1 - expState.y0) * expEaseOut(p);
+    expState.y = expSinks()
+      ? expState.y0 + (expState.y1 - expState.y0) * expEaseOut(p)                                  // 沉體：一路沉到杯底
+      : expState.y1 - (expState.y1 - expState.y0) * Math.exp(-4.5 * p) * Math.cos(2.6 * Math.PI * p) * (1 - p * p * p); // 浮體：衝進水裡又浮上來，上下晃幾下停住
     if (p >= 1) { expState.y = expState.y1; expState.phase = 'revealed'; expShowResult(); }
   }
   expDraw();

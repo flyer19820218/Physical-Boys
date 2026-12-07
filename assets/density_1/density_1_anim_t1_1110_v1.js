@@ -142,25 +142,117 @@
     const n = Math.max(1, Math.round((x2 - x1) / 36));
     for (let i = 0; i <= n; i++) flame(x1 + (x2 - x1) * i / n, y, h * (0.72 + 0.28 * Math.sin(i * 2.1 + 1)), t, i * 1.7);
   }
-  // 酒精燈：底部中心 (x,y)，繞右下角倒下 ang（順時針）；level 酒精量 0～1。回傳燈芯頂端的畫布座標
-  function lamp(x, y, ang, level) {
-    const px = x + 55, py = y;
-    ctx.save(); ctx.translate(px, py); ctx.rotate(ang); ctx.translate(-55, 0);
-    const body = () => {
-      ctx.beginPath(); ctx.moveTo(-50, 0); ctx.lineTo(50, 0);
-      ctx.quadraticCurveTo(62, -4, 56, -26); ctx.quadraticCurveTo(48, -58, 20, -70);
-      ctx.lineTo(-20, -70); ctx.quadraticCurveTo(-48, -58, -56, -26); ctx.quadraticCurveTo(-62, -4, -50, 0); ctx.closePath();
+  // ───────── 酒精燈（2026-12-07 重做：看得到的燈芯、液面永遠水平、倒下時酒精只流到液面和燈頸口齊平） ─────────
+  // 局部座標（與 assets/chem_glass25d_1207_v1.js 的 ChemGlass.lamp 同一個外形）：燈底中心 (0,0)，燈身高 66、燈頸 -66～-80、燈芯頭 -97。
+  const LS = 1.45;                                   // 放大倍率
+  const LAMP_X = 350;                                // 倒下時的支點（燈底右緣）x
+  function bz(p0, p1, p2, p3, n, out) {
+    for (let i = 1; i <= n; i++) {
+      const u = i / n, v = 1 - u;
+      out.push({ x: v * v * v * p0[0] + 3 * v * v * u * p1[0] + 3 * v * u * u * p2[0] + u * u * u * p3[0],
+                 y: v * v * v * p0[1] + 3 * v * v * u * p1[1] + 3 * v * u * u * p2[1] + u * u * u * p3[1] });
+    }
+  }
+  const BODY = (() => {                              // 燈身外形多邊形（局部座標）
+    const o = [{ x: -18, y: -66 }];
+    bz([-18, -66], [-56, -58], [-60, -10], [-46, 0], 18, o);
+    o.push({ x: 46, y: 0 });
+    bz([46, 0], [60, -10], [56, -58], [18, -66], 18, o);
+    return o;
+  })();
+  function bodyPath() {
+    ctx.beginPath(); ctx.moveTo(-18, -66); ctx.bezierCurveTo(-56, -58, -60, -10, -46, 0); ctx.lineTo(46, 0);
+    ctx.bezierCurveTo(60, -10, 56, -58, 18, -66); ctx.closePath();
+  }
+  function areaBelow(pts, Y) {                       // 多邊形在水平線 Y 以下的面積（畫布 y 向下）
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length], ia = a.y >= Y, ib = b.y >= Y;
+      if (ia) out.push(a);
+      if (ia !== ib) { const k = (Y - a.y) / (b.y - a.y); out.push({ x: a.x + (b.x - a.x) * k, y: Y }); }
+    }
+    let s = 0; for (let i = 0; i < out.length; i++) { const a = out[i], b = out[(i + 1) % out.length]; s += a.x * b.y - b.x * a.y; }
+    return Math.abs(s) / 2;
+  }
+  // 燈倒下 ang（順時針，0＝直立、π/2＝側躺）時的擺放：燈身繞右下緣翻倒，最低點永遠貼著桌面
+  function lampPose(ang) {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const R = (p) => ({ x: LS * (p.x * c - p.y * s), y: LS * (p.x * s + p.y * c) });
+    let maxY = -1e9; BODY.forEach((p) => { maxY = Math.max(maxY, R(p).y); });
+    const dx = LAMP_X - R({ x: 46, y: 0 }).x, dy = TY - maxY;
+    const T = (p) => { const r = R(p); return { x: r.x + dx, y: r.y + dy }; };
+    return { ang, c, s, dx, dy, T, poly: BODY.map(T) };
+  }
+  // 酒精從燈頸流出的門檻：燈頸內側下緣（倒下後朝下的那一側）兩端中較高的一點。液面高過它才會流出來。
+  function outletY(P) { return Math.min(P.T({ x: 12, y: -66 }).y, P.T({ x: 12, y: -80 }).y); }
+  function surfaceFor(P, vol) {                      // 面積守恆：二分法找水平液面
+    let lo = -2000, hi = 2000;
+    for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (areaBelow(P.poly, m) > vol) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+  const P_UP = lampPose(0), P_DOWN = lampPose(Math.PI / 2);
+  const V_FULL = areaBelow(P_UP.poly, -1e4);
+  const V0 = V_FULL * 0.5;                           // 燈內酒精約半滿（1/3～2/3 之間）
+  const V_END = Math.min(V0, areaBelow(P_DOWN.poly, outletY(P_DOWN)));   // 側躺後最多只剩到「液面與燈頸口齊平」
+  const SPILL = V0 - V_END;                          // 最多流出的量（畫布 px²）
+  const PUD_H = 5;                                   // 桌上薄薄一層的厚度
+  const OUT_X = P_DOWN.T({ x: 14, y: -80 }).x;       // 側躺時燈頸口的位置（酒精從這裡滴到桌上）
+  const PUD_L = OUT_X - 30, PUD_R = OUT_X - 30 + SPILL / PUD_H;   // 流完後的酒精範圍（長度＝流出面積÷厚度）
+
+  // 畫酒精燈：ang 倒下角度、vol 燈內酒精（px²）、lit 火焰 0～1、t 秒。回傳 { tip 燈芯頭、lip 燈頸口下緣 }
+  function lamp(ang, vol, lit, t) {
+    const P = lampPose(ang), k = clamp(ang / (Math.PI / 2), 0, 1);
+    const base = ctx.getTransform();
+    const local = () => { ctx.setTransform(base); ctx.translate(P.dx, P.dy); ctx.rotate(ang); ctx.scale(LS, LS); };
+    ctx.save(); local(); ctx.lineJoin = 'round';
+    ctx.fillStyle = 'rgba(170,215,235,0.10)'; bodyPath(); ctx.fill();
+    // 燈身裡的燈芯：從燈芯座垂進酒精；燈倒下時棉繩因重力貼向朝下的那面燈壁
+    ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#e6dcc0'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(0, -66);
+    ctx.bezierCurveTo(lerp(0, 14, k), lerp(-46, -60, k), lerp(-2, 30, k), lerp(-26, -50, k), lerp(2, 40, k), lerp(-14, -36, k));
+    ctx.quadraticCurveTo(lerp(6, 46, k), lerp(-6, -24, k), lerp(16, 44, k), lerp(-7, -12, k)); ctx.stroke(); ctx.restore();
+    // 酒精：水平液面（畫布座標），只畫在燈身裡
+    const ys = surfaceFor(P, vol);
+    ctx.save(); bodyPath(); ctx.clip(); ctx.setTransform(base);
+    ctx.fillStyle = 'rgba(140,200,240,0.45)'; ctx.fillRect(0, ys, W, H);
+    ctx.strokeStyle = 'rgba(225,245,255,0.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(0, ys); ctx.lineTo(W, ys); ctx.stroke();
+    ctx.restore();
+    // 玻璃燈身
+    ctx.strokeStyle = 'rgba(214,240,250,0.95)'; ctx.lineWidth = 3; bodyPath(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.ellipse(-30, -38, 5, 16, 0.35, 0, TAU); ctx.fill();
+    // 燈頸＋燈芯座（金屬）
+    const ng = ctx.createLinearGradient(-14, 0, 14, 0); ng.addColorStop(0, '#8d9aa3'); ng.addColorStop(0.4, '#e4ecef'); ng.addColorStop(1, '#6f7c85');
+    ctx.fillStyle = ng; ctx.fillRect(-14, -80, 28, 15);
+    // 燈芯露出的頭：棉繩、點過的頭部焦黑
+    const wg = ctx.createLinearGradient(-4.5, 0, 4.5, 0); wg.addColorStop(0, '#d9cca8'); wg.addColorStop(0.45, '#f6efd9'); wg.addColorStop(1, '#c8b98f');
+    ctx.fillStyle = wg; ctx.beginPath(); ctx.moveTo(-4.5, -80); ctx.lineTo(-4.5, -94); ctx.quadraticCurveTo(0, -99, 4.5, -94); ctx.lineTo(4.5, -80); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,130,90,0.55)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-4.5, -83 - i * 4); ctx.lineTo(4.5, -85 - i * 4); ctx.stroke(); }
+    const bg = ctx.createLinearGradient(0, -98, 0, -89); bg.addColorStop(0, '#2b211a'); bg.addColorStop(1, 'rgba(70,55,40,0)');
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(-4.5, -89); ctx.lineTo(-4.5, -94); ctx.quadraticCurveTo(0, -99, 4.5, -94); ctx.lineTo(4.5, -89); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    const tip = P.T({ x: 0, y: -95 }), lip = P.T({ x: 14, y: -80 });
+    // 火焰永遠往上（熱空氣上升），圓弧底包住燈芯頭
+    if (lit > 0.02) lampFlame(tip.x, tip.y + 4, 58 * lit, t);
+    return { tip, lip, ys, out: outletY(P) };
+  }
+  function lampFlame(x, y, h, t) {
+    if (h < 2) return;
+    const fl = 1 + 0.06 * Math.sin(t * 17) + 0.04 * Math.sin(t * 29 + 1), HH = h * fl, WW = h * 0.3, sway = Math.sin(t * 7) * h * 0.04;
+    ctx.save();
+    const tongue = (hh, ww, by, cols) => {
+      const gg = ctx.createLinearGradient(0, by + ww * 0.45, 0, by - hh);
+      cols.forEach((cc, i) => gg.addColorStop(i / (cols.length - 1), cc));
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.moveTo(x - ww * 0.7, by);
+      ctx.bezierCurveTo(x - ww * 1.12, by - hh * 0.32, x - ww * 0.32 + sway, by - hh * 0.74, x + sway, by - hh);
+      ctx.bezierCurveTo(x + ww * 0.32 + sway, by - hh * 0.74, x + ww * 1.12, by - hh * 0.32, x + ww * 0.7, by);
+      ctx.bezierCurveTo(x + ww * 0.55, by + ww * 0.5, x - ww * 0.55, by + ww * 0.5, x - ww * 0.7, by);
+      ctx.closePath(); ctx.fill();
     };
-    ctx.save(); body(); ctx.clip();
-    ctx.translate(0, -35); ctx.rotate(-ang);
-    ctx.fillStyle = ALC; ctx.globalAlpha = 0.6; ctx.fillRect(-200, lerp(48, -12, level), 400, 400);
+    tongue(HH, WW, y, ['rgba(120,160,255,0.5)', 'rgba(255,150,60,0.85)', 'rgba(255,170,70,0.65)', 'rgba(255,200,90,0)']);
+    tongue(HH * 0.7, WW * 0.66, y - WW * 0.05, ['rgba(140,180,255,0.4)', 'rgba(255,215,120,0.95)', 'rgba(255,240,180,0.15)']);
+    tongue(HH * 0.32, WW * 0.4, y - WW * 0.08, ['rgba(80,130,255,0.6)', 'rgba(110,160,255,0.55)', 'rgba(160,200,255,0.12)']);
     ctx.restore();
-    body(); ctx.fillStyle = 'rgba(242,236,217,0.10)'; ctx.fill(); ctx.strokeStyle = C.white; ctx.lineWidth = 3.5; ctx.stroke();
-    ctx.fillStyle = 'rgba(242,236,217,0.25)'; ctx.fillRect(-18, -84, 36, 14); ctx.strokeRect(-18, -84, 36, 14);
-    ctx.fillStyle = C.white; ctx.fillRect(-12, -92, 24, 8); ctx.fillRect(-5, -104, 10, 12);
-    ctx.restore();
-    const rx = -55, ry = -104, c = Math.cos(ang), s = Math.sin(ang);
-    return { x: px + rx * c - ry * s, y: py + rx * s + ry * c };
   }
   function layer(x1, x2, yTop, h, col, a) {
     if (h <= 0.5 || x2 <= x1) return;
@@ -198,36 +290,58 @@
   const STEPS = [
     { b: ['打翻起火', 'Spill'], dur: 10,
       title: ['酒精燈打翻了！', 'The alcohol lamp tips over!'],
-      cap: ['酒精燈被碰倒，酒精流到桌面上，一碰到火焰就燒了起來。', 'The lamp is knocked over. Alcohol spills onto the bench and catches fire.'],
+      cap: (tl) => tl < 6.4
+        ? ['酒精燈被碰倒，酒精從燈頸口流到桌面上，一碰到燈芯的火焰就燒了起來。', 'The lamp is knocked over. Alcohol runs out of the neck onto the bench and is lit by the wick flame.']
+        : ['燈裡的液面降到和燈頸口一樣高，酒精就不再流出來；桌上只有薄薄一灘，卻已經整片著火。', 'Once the level inside drops to the edge of the neck, no more alcohol runs out. Only a thin puddle is on the bench, yet all of it is burning.'],
       draw(tl) {
         table();
         const fall = seg(tl, 1.6, 2.5);
-        const ang = fall * Math.PI / 2 + (tl < 1.6 ? Math.sin(tl * 9) * 0.06 * lin(tl, 0.5, 1.6) : 0);
-        const spill = seg(tl, 2.7, 6.0), fire = seg(tl, 4.4, 7.4);
-        const xR = lerp(462, 760, spill);
-        if (spill > 0) layer(440, xR, TY - 7, 9, ALC);
-        if (fall >= 1 && tl < 6.6) { ctx.save(); ctx.strokeStyle = ALC; ctx.lineWidth = 7 * (1 - seg(tl, 5.6, 6.6)); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(461, 386); ctx.quadraticCurveTo(470, 400, 468, TY - 4); ctx.stroke(); ctx.restore(); }
-        fireRow(455, Math.min(xR - 8, lerp(455, 752, fire)), TY - 6, 78 * fire, tl);
-        const wk = lamp(300, TY, ang, lerp(0.6, 0.2, spill));
-        flame(wk.x, wk.y + 2, 46, tl, 0.3);
-        txt(['酒精燈', 'Alcohol lamp'], 300, 250, 24, C.white, { a: 1 - seg(tl, 1.1, 1.6) });
-        const a1 = seg(tl, 3.0, 3.6) * (1 - seg(tl, 4.4, 4.9));
-        txt(['酒精流出來', 'Alcohol spills out'], 610, 250, 26, C.cyan, { a: a1 });
-        if (a1 > 0.02) { ctx.save(); ctx.globalAlpha = a1; arrow(610, 275, 610, 410, C.cyan, 4); ctx.restore(); }
-        txt(['起火燃燒！', 'It catches fire!'], 610, 250, 30, C.orange, { a: seg(tl, 5.2, 5.9), w: 900 });
+        const ang = fall * Math.PI / 2 + (tl < 1.6 ? Math.sin(tl * 9) * 0.05 * lin(tl, 0.5, 1.6) : 0);
+        const u = lin(tl, 2.5, 6.2), flow = 1 - (1 - u) * (1 - u);      // 液面愈接近燈頸口流得愈慢
+        const vol = V0 - SPILL * flow, spilled = SPILL * flow;
+        const pudR = PUD_L + spilled / PUD_H;
+        const fire = seg(tl, 3.4, 5.0);
+        if (spilled > 1) layer(PUD_L, Math.max(PUD_L + 8, pudR), TY - PUD_H, PUD_H + 1, ALC);
+        fireRow(PUD_L + 8, pudR - 6, TY - PUD_H, 64 * fire, tl);
+        const wk = lamp(ang, vol, 1, tl);
+        const rate = u > 0 && u < 1 ? 2 * (1 - u) : 0;                   // 流速（由快變慢，流完就停）
+        if (rate > 0.05) {                                               // 酒精從燈頸口下緣沿燈頸滴到桌上
+          ctx.save(); ctx.strokeStyle = ALC; ctx.lineCap = 'round'; ctx.lineWidth = 2 + 4 * rate;
+          ctx.beginPath(); ctx.moveTo(wk.lip.x, wk.lip.y); ctx.quadraticCurveTo(wk.lip.x + 3, (wk.lip.y + TY) / 2, wk.lip.x + 1, TY - 3); ctx.stroke(); ctx.restore();
+        }
+        txt(['酒精燈', 'Alcohol lamp'], 270, 250, 24, C.white, { a: 1 - seg(tl, 1.1, 1.6) });
+        const a1 = seg(tl, 2.8, 3.4) * (1 - seg(tl, 4.4, 4.9));
+        txt(['酒精流出來', 'Alcohol runs out'], 610, 250, 26, C.cyan, { a: a1 });
+        if (a1 > 0.02) { ctx.save(); ctx.globalAlpha = a1; arrow(600, 272, OUT_X + 30, TY - 40, C.cyan, 4); ctx.restore(); }
+        txt(['起火燃燒！', 'It catches fire!'], 640, 250, 30, C.orange, { a: seg(tl, 5.0, 5.6) * (1 - seg(tl, 6.4, 6.9)), w: 900 });
+        const a3 = seg(tl, 6.6, 7.3);                                     // 液面與燈頸口齊平
+        if (a3 > 0.02) {
+          ctx.save(); ctx.globalAlpha = a3;
+          line(150, wk.ys, OUT_X + 60, wk.ys, C.yel, 3, [8, 7]);
+          ctx.restore();
+          para(['液面＝燈頸口\n不再流出', 'Level = neck edge\nno more flows out'], 40, 150, 24, C.yel, 330, { align: 'left', a: a3, w: 900 });
+          ctx.save(); ctx.globalAlpha = a3; arrow(150, 205, 190, wk.ys - 8, C.yel, 3); ctx.restore();
+        }
       } },
     { b: ['潑水錯誤', 'Water ✗'], dur: 10,
       title: ['錯誤：用水潑', 'Wrong: pouring water'],
-      cap: ['水把燃燒的酒精沖開，火勢跟著擴散；水流到哪裡，火就燒到哪裡。', 'The water pushes the burning alcohol apart and the fire spreads. Wherever the water flows, the fire follows.'],
+      cap: ['酒精會溶在水裡，少量的水沖不熄，混合液照樣燒；水一潑，燃燒的液體被沖開、濺開，火反而燒得更大。', 'Alcohol mixes with water, so a splash of water does not put it out — the mixture keeps burning. The water washes the burning liquid around and the fire grows.'],
       draw(tl) {
         table();
-        const spread = seg(tl, 3.0, 8.2), wh = 22 * seg(tl, 3.0, 6.0);
-        const xL = lerp(440, 402, spread), xR = lerp(760, 955, spread);
-        layer(xL, xR, TY - wh, wh + 2, WATER, 0.85);
-        layer(xL, xR, TY - wh - 8, 9, ALC);
-        fireRow(xL + 14, xR - 12, TY - wh - 7, 78 + 34 * spread, tl);
-        const wk = lamp(300, TY, Math.PI / 2, 0.2);
-        flame(wk.x, wk.y + 2, 46, tl, 0.3);
+        const spread = seg(tl, 3.0, 8.2), wh = PUD_H + 7 * seg(tl, 3.0, 6.0);
+        const xL = lerp(PUD_L, PUD_L - 30, spread), xR = lerp(PUD_R, Math.min(965, PUD_R + 300), spread);
+        const mix = seg(tl, 3.0, 5.0);
+        layer(xL, xR, TY - wh, wh + 1, mix > 0 ? 'rgba(110,200,245,0.8)' : ALC);   // 酒精和水混成一種液體（沒有分層）
+        fireRow(xL + 10, xR - 10, TY - wh, 64 + 30 * spread, tl);
+        for (let i = 0; i < 6; i++) {                                    // 濺出去的燃燒液滴
+          const age = tl - 3.0 - i * 0.18; if (age <= 0 || age > 1.1) continue;
+          const vx = (i % 2 ? 1 : -0.6) * (120 + i * 30), vy = -(210 + (i * 37) % 70);
+          const x = lerp(xL, xR, 0.45) + vx * age, y = TY - wh + vy * age + 0.5 * 560 * age * age;
+          if (y > TY - 2) continue;
+          ctx.fillStyle = 'rgba(110,200,245,0.9)'; ctx.beginPath(); ctx.arc(x, y, 4, 0, TAU); ctx.fill();
+          flame(x, y - 2, 20, tl, i);
+        }
+        lamp(Math.PI / 2, V_END, 1, tl);
         const inn = seg(tl, 0.4, 1.6), out = seg(tl, 5.9, 7.2);
         const tilt = (seg(tl, 1.6, 2.6) - seg(tl, 5.3, 5.9)) * 1.3;
         const bx = lerp(900, 700, inn) + out * 240, by = lerp(110, 222, inn) - out * 150;
@@ -235,42 +349,42 @@
         beaker(bx, by, tilt, lerp(0.75, 0.1, seg(tl, 2.4, 5.4)), 1 - out);
         const a0 = seg(tl, 0.5, 1.2);
         mark(false, 56, 120, a0); txt(['不可以潑水！', 'Do NOT pour water!'], 84, 120, 28, C.pink, { align: 'left', a: a0, w: 900 });
-        para(['水把燃燒的酒精沖開', 'Water pushes the burning alcohol apart'], 40, 172, 24, C.white, 520, { align: 'left', a: seg(tl, 5.0, 5.8) });
-        txt(['火隨著液面擴散！', 'The fire spreads with it!'], 40, 252, 26, C.orange, { align: 'left', a: seg(tl, 7.0, 7.8), w: 900 });
-        const al = seg(tl, 3.6, 4.4);
-        if (al > 0.02) {
-          ctx.save(); ctx.globalAlpha = al; ctx.fillStyle = ALC; ctx.fillRect(40, 293, 26, 14); ctx.fillStyle = WATER; ctx.fillRect(190, 293, 26, 14); ctx.restore();
-          txt(['酒精', 'Alcohol'], 74, 300, 22, C.white, { align: 'left', a: al }); txt(['水', 'Water'], 224, 300, 22, C.white, { align: 'left', a: al });
-        }
+        para(['酒精溶在水裡，混合液照樣燒', 'Alcohol mixes in — the mixture still burns'], 40, 172, 24, C.white, 520, { align: 'left', a: seg(tl, 4.4, 5.2) });
+        txt(['火被沖開、愈燒愈大！', 'The fire is washed around and grows!'], 40, 220, 26, C.orange, { align: 'left', a: seg(tl, 7.0, 7.8), w: 900 });
       } },
     { b: ['濕布蓋住', 'Wet cloth'], dur: 10,
       title: ['正確：濕抹布蓋住', 'Right: cover with a wet cloth'],
-      cap: ['用濕抹布整個蓋住，空氣進不去，火缺少氧氣就熄了。', 'Cover it completely with a wet cloth. No air gets in, so the fire runs out of oxygen and goes out.'],
+      cap: ['用濕抹布把燈頸口和著火的酒精整個蓋住，空氣進不去，火缺少氧氣就熄了。', 'Cover the lamp neck and the burning alcohol completely with a wet cloth. No air gets in, so the fire runs out of oxygen and goes out.'],
       draw(tl) {
         table();
         const drop = seg(tl, 1.0, 3.3), out = 1 - seg(tl, 3.0, 3.9);
-        layer(440, 760, TY - 7, 9, ALC);
-        fireRow(455, 752, TY - 6, 78 * out, tl);
-        const wk = lamp(300, TY, Math.PI / 2, 0.2);
-        flame(wk.x, wk.y + 2, 46 * out, tl, 0.3);
-        for (let i = 0; i < 4; i++) smoke(470 + i * 88, 404 - (i === 0 ? 40 : 0), tl - 4.0 - i * 0.4, 1 - seg(tl, 7.6, 9.6));
+        layer(PUD_L, PUD_R, TY - PUD_H, PUD_H + 1, ALC);
+        fireRow(PUD_L + 8, PUD_R - 6, TY - PUD_H, 64 * out, tl);
+        const wk = lamp(Math.PI / 2, V_END, out, tl);
+        const cxL = lampPose(Math.PI / 2).T({ x: 0, y: -60 }).x - 20, cxR = Math.max(PUD_R, wk.tip.x + 30) + 30, cMid = (cxL + cxR) / 2;
+        for (let i = 0; i < 4; i++) smoke(cxL + 60 + i * (cxR - cxL - 120) / 3, TY - 40 - (i === 0 ? 40 : 0), tl - 4.0 - i * 0.4, 1 - seg(tl, 7.6, 9.6));
         if (drop < 1) {
-          const cy = lerp(150, 392, drop);
-          clothShape(590, cy, 400, tl);
-          for (let i = 0; i < 3; i++) { ctx.fillStyle = WATER; ctx.beginPath(); ctx.arc(470 + i * 120, cy + 22 + ((tl * 60 + i * 20) % 40), 3.5, 0, TAU); ctx.fill(); }
-          txt(['濕抹布', 'Wet cloth'], 590, cy - 36, 24, C.white, { a: seg(tl, 0.4, 0.9) * (1 - seg(tl, 2.2, 2.8)) });
-        } else {
-          ctx.beginPath(); ctx.moveTo(384, TY); ctx.quadraticCurveTo(392, 376, 412, 370); ctx.lineTo(474, 364);
-          ctx.quadraticCurveTo(500, 366, 516, 404); ctx.lineTo(776, 404); ctx.quadraticCurveTo(796, 408, 802, TY); ctx.closePath();
+          const cy = lerp(150, TY - 40, drop);
+          clothShape(cMid, cy, cxR - cxL, tl);
+          for (let i = 0; i < 3; i++) { ctx.fillStyle = WATER; ctx.beginPath(); ctx.arc(cxL + 60 + i * 110, cy + 22 + ((tl * 60 + i * 20) % 40), 3.5, 0, TAU); ctx.fill(); }
+          txt(['濕抹布', 'Wet cloth'], cMid, cy - 36, 24, C.white, { a: seg(tl, 0.4, 0.9) * (1 - seg(tl, 2.2, 2.8)) });
+        } else {                                                          // 蓋好：抹布披在燈頸上、兩端貼著桌面
+          const P2 = lampPose(Math.PI / 2), Sh = P2.T({ x: -34, y: -58 }), Nk = P2.T({ x: -16, y: -70 }), tx = wk.tip.x;
+          ctx.beginPath(); ctx.moveTo(Sh.x - 6, Sh.y - 2);                          // 披在燈肩上
+          ctx.quadraticCurveTo(Sh.x + 4, Nk.y - 8, Nk.x + 6, Nk.y - 8);             // 蓋過燈頸
+          ctx.lineTo(tx + 10, Nk.y - 8); ctx.bezierCurveTo(tx + 50, Nk.y - 8, tx + 50, TY - 12, tx + 90, TY - 12);   // 包住燈芯頭再垂到桌面
+          ctx.lineTo(cxR - 18, TY - 12); ctx.quadraticCurveTo(cxR - 2, TY - 12, cxR, TY);
+          ctx.lineTo(wk.lip.x - 14, TY);                                              // 貼著桌面
+          ctx.bezierCurveTo(wk.lip.x - 4, TY - 40, Sh.x + 10, Sh.y + 30, Sh.x - 6, Sh.y - 2); ctx.closePath();
           ctx.fillStyle = CLOTH; ctx.fill(); ctx.strokeStyle = C.white; ctx.lineWidth = 2.5; ctx.stroke();
-          for (let i = 0; i < 5; i++) line(540 + i * 50, 414, 556 + i * 50, 426, 'rgba(17,38,31,0.35)', 3);
+          for (let i = 0; i < 4; i++) line(tx + 60 + i * 40, TY - 8, tx + 72 + i * 40, TY - 2, 'rgba(17,38,31,0.35)', 3);
         }
         const aa = seg(tl, 5.0, 5.8);
         if (aa > 0.02) {
           ctx.save(); ctx.globalAlpha = aa;
-          for (let i = 0; i < 3; i++) { const yy = 392 - 16 * Math.abs(Math.sin(tl * 3 + i)); arrow(600 + i * 80, yy - 70, 600 + i * 80, yy, C.cyan, 4); cross(600 + i * 80, 398, 0, 0); }
+          for (let i = 0; i < 3; i++) { const xx = cxL + 80 + i * (cxR - cxL - 160) / 2, yy = TY - 20 - 16 * Math.abs(Math.sin(tl * 3 + i)); arrow(xx, yy - 70, xx, yy, C.cyan, 4); }
           ctx.restore();
-          txt(['空氣進不去', 'Air cannot get in'], 680, 270, 24, C.cyan, { a: aa });
+          txt(['空氣進不去', 'Air cannot get in'], cMid, 270, 24, C.cyan, { a: aa });
         }
         const a0 = seg(tl, 0.5, 1.2);
         mark(true, 56, 120, a0); txt(['用濕抹布蓋住', 'Use a wet cloth'], 84, 120, 28, C.green, { align: 'left', a: a0, w: 900 });
@@ -281,22 +395,21 @@
       cap: ['用試管夾夾住，試管傾斜約 45°，管口朝向沒有人的方向，避免液體噴出傷人。', 'Hold the tube with a holder, tilt it about 45°, and point the mouth away from everyone in case hot liquid spurts out.'],
       draw(tl) {
         table();
-        const wk = lamp(300, TY, 0, 0.6);
-        flame(wk.x, wk.y + 2, 48, tl, 0.3);
+        const wk = lamp(0, V0, 1, tl);
         const ang = seg(tl, 1.2, 3.6) * Math.PI / 4, L = 160;
         const dx = Math.sin(ang), dy = -Math.cos(ang);
         const sw = tl > 6 ? Math.sin((tl - 6) * 2.4) * 9 * seg(tl, 6, 6.8) : 0;
-        const bx = 300 + dx * sw, by = 283 + dy * sw;
+        const PX = wk.tip.x, PY = wk.tip.y - 50, bx = PX + dx * sw, by = PY + dy * sw;
         const ah = seg(tl, 3.5, 4.1);
         if (ah > 0.02) {
-          ctx.save(); ctx.globalAlpha = ah; line(300, 283, 500, 283, C.yel, 3, [8, 8]);
-          ctx.strokeStyle = C.yel; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(300, 283, 74, -(Math.PI / 2 - ang), 0); ctx.stroke(); ctx.restore();
+          ctx.save(); ctx.globalAlpha = ah; line(PX, PY, PX + 200, PY, C.yel, 3, [8, 8]);
+          ctx.strokeStyle = C.yel; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(PX, PY, 74, -(Math.PI / 2 - ang), 0); ctx.stroke(); ctx.restore();
           txt(['傾斜約 45°', 'Tilt about 45°'], 520, 246, 26, C.yel, { align: 'left', a: ah, w: 900 });
         }
         ctx.save(); ctx.translate(bx, by); ctx.rotate(ang);
         const tube = () => { ctx.beginPath(); ctx.moveTo(-15, -L); ctx.lineTo(-15, -15); ctx.arc(0, -15, 15, Math.PI, 0, true); ctx.lineTo(15, -L); };
         ctx.save(); tube(); ctx.closePath(); ctx.clip(); ctx.rotate(-ang);
-        ctx.fillStyle = WATER; ctx.globalAlpha = 0.7; ctx.fillRect(-200, -46, 400, 200); ctx.restore();
+        ctx.fillStyle = WATER; ctx.globalAlpha = 0.7; ctx.fillRect(-200, -38 * Math.cos(ang) - 10 * (1 - Math.cos(ang)), 400, 200); ctx.restore();
         if (tl > 4) for (let i = 0; i < 4; i++) { ctx.fillStyle = C.white; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(Math.sin(i * 2.3) * 7, -8 - ((tl * 26 + i * 11) % 30), 2.6, 0, TAU); ctx.fill(); }
         ctx.globalAlpha = 1;
         tube(); ctx.strokeStyle = C.white; ctx.lineWidth = 3.5; ctx.stroke();
