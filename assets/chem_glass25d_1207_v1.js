@@ -409,6 +409,16 @@
     /* 燈身（扁圓玻璃瓶） */
     const body = () => { c.beginPath(); c.moveTo(-18, -66); c.bezierCurveTo(-56, -58, -60, -10, -46, 0); c.lineTo(46, 0); c.bezierCurveTo(60, -10, 56, -58, 18, -66); c.closePath(); };
     c.fillStyle = cylGrad(c, -58, 58, '170,215,235', 0.2); body(); c.fill();
+    /* 燈芯在燈身裡的部分：從燈芯座往下垂、泡進酒精（酒精靠毛細作用沿燈芯吸上來），畫在酒精前面所以液面下的那段會被染色 */
+    const wickIn = () => {
+      c.save(); c.lineCap = 'round';
+      c.strokeStyle = '#e6dcc0'; c.lineWidth = 7;
+      c.beginPath(); c.moveTo(0, -66); c.bezierCurveTo(0, -46, -2, -26, 2, -14); c.quadraticCurveTo(6, -6, 16, -7); c.stroke();
+      c.strokeStyle = 'rgba(150,130,90,0.45)'; c.lineWidth = 1;
+      for (let yy = -62; yy < -16; yy += 5) { c.beginPath(); c.moveTo(-3.5, yy); c.lineTo(3.5, yy - 2); c.stroke(); }
+      c.restore();
+    };
+    wickIn();
     /* 酒精 */
     c.save(); body(); c.clip();
     const lg = c.createLinearGradient(-58, 0, 58, 0);
