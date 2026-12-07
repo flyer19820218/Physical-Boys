@@ -2997,12 +2997,23 @@
   }
   function stTest() {
     if (STS.cur || !STS.order || STS.tested) return;
-    kQueue(STS, [
+    const q = [
       { n: 'pour', d: 1.0, u: p => { STS.sample = p; } },
       { n: 'lift', d: 0.6, u: p => { STS.hammer = kEase(p); } },
       { n: 'hit', d: 0.18, u: p => { STS.hammer = 1 - p * 1.5; } },
       { n: 'react', d: 1.6, u: p => { STS.react = kEase(p); STS.hammer = -0.5 + 0.5 * kEase(p); }, e: () => { STS.tested = true; } }
-    ], null, stUI);
+    ];
+    /* 熟鐵：敲三下，每敲一下中間才多彎一點點（慢慢彎，不是一敲就塌） */
+    if (stKind(stC()) === 'wrought') {
+      q.splice(1);
+      for (let i = 0; i < 3; i++) {
+        const r0 = i / 3, r1 = (i + 1) / 3, last = i === 2;
+        q.push({ n: 'lift', d: 0.55, u: p => { STS.hammer = kEase(p); } },
+               { n: 'hit', d: 0.18, u: p => { STS.hammer = 1 - p * 1.5; } },
+               { n: 'react', d: 1.1, u: p => { STS.react = r0 + (r1 - r0) * kEase(p); STS.hammer = -0.5 + 0.5 * kEase(Math.min(1, p * 1.6)); }, e: last ? () => { STS.tested = true; } : null });
+      }
+    }
+    kQueue(STS, q, null, stUI);
   }
 
   function stStep(t, dt) {
@@ -3148,11 +3159,14 @@
         });
         e_label(c, tr('啪！裂開了', 'Crack! It shattered'), A.x, 206, '#ff8040', 22, 'center');
       } else if (kind === 'wrought' && STS.react > 0) {
-        /* 熟鐵：兩端架在支座上，中間被敲得往下彎 */
-        const sag = 44 * STS.react;
-        c.strokeStyle = col; c.lineWidth = bh; c.lineCap = 'butt';
-        c.beginPath(); c.moveTo(bx, by + bh / 2); c.quadraticCurveTo(A.x, by + bh / 2 + sag * 2, bx + bw, by + bh / 2); c.stroke();
-        e_label(c, tr('軟軟地彎下去了', 'It bent easily'), A.x, 206, '#d9b8ff', 22, 'center');
+        /* 熟鐵：兩端仍平平地架在支座上，只有兩個支座「中間」那段被敲了幾下、一點一點微微往下彎 */
+        const S = 56, sag = 12 * STS.react;
+        const off = x => { const u = (x - A.x) / S; return Math.abs(u) >= 1 ? 0 : sag * (1 - u * u) * (1 - u * u); };
+        c.fillStyle = col; c.beginPath();
+        for (let x = bx; x <= bx + bw; x += 4) { const y = by + off(x); x === bx ? c.moveTo(x, y) : c.lineTo(x, y); }
+        for (let x = bx + bw; x >= bx; x -= 4) c.lineTo(x, by + bh + off(x));
+        c.closePath(); c.fill();
+        if (STS.tested) e_label(c, tr('中間慢慢彎了一點：軟、延展性好', 'Bent a little: soft & ductile'), A.x, 206, '#d9b8ff', 22, 'center');
       } else {
         const dip = kind === 'steel' && STS.react > 0 ? Math.sin(STS.react * Math.PI * 3) * 5 * (1 - STS.react) : 0;
         c.fillStyle = col;
