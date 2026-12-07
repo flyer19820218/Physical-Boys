@@ -61,7 +61,6 @@
         '<button class="teach-btn" id="teach-pause" type="button" data-zh="⏸ 暫停" data-en="⏸ Pause">⏸ 暫停</button>' +
         '<button class="teach-btn" id="teach-replay" type="button" data-zh="↺ 從頭重播" data-en="↺ Replay">↺ 從頭重播</button>' +
         '<div class="teach-track"><div class="teach-fill" id="teach-fill"></div></div>' +
-        '<div class="teach-note" id="teach-note" data-zh="" data-en=""></div>' +
       '</div>' +
       '<div class="mode-hint" data-zh="' + hintZh + '" data-en="' + hintEn + '">' + T(hintZh, hintEn) + '</div>';
     nav.parentNode.insertBefore(bar, nav);
@@ -71,7 +70,8 @@
     $('teach-pause').addEventListener('click', () => { if (tourOn) { setPaused(!paused); if (!paused && run) note(run.steps[run.i] || {}); } });
     $('teach-replay').addEventListener('click', () => { if (tourOn) { setPaused(false); startTour(CFG.current()); } });
   }
-  function noteText(zh, en) { const n = $('teach-note'); if (!n) return; n.setAttribute('data-zh', zh); n.setAttribute('data-en', en); n.innerHTML = T(zh, en); }
+  /* 老師講解不顯示字幕：講解由老師上課口述（之後另做有聲講解），字會擋住畫面。劇本裡的 zh／en 只留作講稿 */
+  function noteText() {}
   function note(s) {
     if (!run) return;
     const k = run.i + 1, n = run.steps.length;
