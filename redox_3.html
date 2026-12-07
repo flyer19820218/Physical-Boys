@@ -2464,7 +2464,7 @@
      點爐身中段（或按放大鏡）可以看原子怎麼搶氧。
      ================================================================== */
   const BF = { W: 960, H: 640, G: 600, g: pGeom(330, 100, { tw: 60, wy: 330, ww: 150, by: 452, bw: 118, hy: 560 }),
-               TUY: 470, SLAG_Y: 512, IRON_Y: 552, MAG: { x: 818, y: 180, r: 110 } };
+               TUY: 470, SLAG_Y: 512, IRON_Y: 542, MAG: { x: 818, y: 180, r: 110 } };
   const BFS = { step: 0, last: 0, t1: 0, t2: 0, chunks: [], bubbles: [], drips: [], feed: [], iron: 0, slag: 0,
                 cartIron: 0, cartSlag: 0, tapIron: false, tapSlag: false, guess: null, mag: false, magA: 0, skip: 0, seen: {} };
 
@@ -2682,26 +2682,57 @@
     c.restore();
   }
   /* 出渣口（左、比較高）／出鐵口（右、比較低）＋流出來的液體 */
+  /* 出渣口／出鐵口：爐壁上的孔接一條往外「往下斜」的耐火流槽（出渣溝／出鐵溝），流槽靠在爐壁、下面有支柱，
+     槽口正好在台車上方。液體從爐內經孔流進槽、沿槽面往下流，到槽口才受重力落進台車（不會在半空中飛） */
+  const BF_RUN = {
+    slag: { hx: 198, hy: 512, sx: 146, sy: 530, dir: -1, post: 182 },
+    iron: { hx: 462, hy: 542, sx: 524, sy: 556, dir: 1, post: 480 }
+  };
   function bfTaps(c, t) {
-    const g = BF.g, L = g.cx - g.bw - 14, R = g.cx + g.bw + 14;
-    c.strokeStyle = '#9aa6a8'; c.lineWidth = 12; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(L, BF.SLAG_Y); c.lineTo(L - 50, BF.SLAG_Y + 22); c.stroke();
-    c.beginPath(); c.moveTo(R, BF.IRON_Y); c.lineTo(R + 44, BF.IRON_Y + 12); c.stroke();
-    c.lineCap = 'butt';
-    [[L - 6, BF.SLAG_Y, BFS.tapSlag], [R + 6, BF.IRON_Y, BFS.tapIron]].forEach(([x, y, open]) => {
-      c.fillStyle = open ? '#1a1a1a' : '#b9c3c0'; c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fill();
-    });
-    if (BFS.flowSlag) bfStream(c, t, L - 50, BF.SLAG_Y + 22, 130, BF.G - 38 - BFS.cartSlag * 22, P_COL.slag);
-    if (BFS.flowIron) bfStream(c, t, R + 44, BF.IRON_Y + 12, 548, BF.G - 34 - BFS.cartIron * 18, P_COL.iron);
-  }
-  function bfStream(c, t, x1, y1, x2, y2, col) {
-    c.save();
-    if (col === P_COL.iron) { c.globalCompositeOperation = 'lighter'; kBlob(c, '#ff7a2a', (x1 + x2) / 2, (y1 + y2) / 2, 60, 0.35); c.globalCompositeOperation = 'source-over'; }
-    c.strokeStyle = col; c.lineWidth = 7; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo(x2, y1, x2, y2); c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2; c.setLineDash([6, 10]); c.lineDashOffset = -t * 60;
-    c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo(x2, y1, x2, y2); c.stroke();
-    c.restore();
+    const runner = (R, open, flow, col, lvY) => {
+      const th = 9, dx = R.sx - R.hx, dy = R.sy - R.hy;
+      /* 支柱（撐住流槽，站在地上） */
+      const py = R.hy + dy * (R.post - R.hx) / dx;
+      c.fillStyle = '#7a8784'; c.strokeStyle = '#3a4542'; c.lineWidth = 1.5; c.fillRect(R.post - 5, py + th - 2, 10, BF.G - py - th + 2); c.strokeRect(R.post - 5, py + th - 2, 10, BF.G - py - th + 2);
+      c.fillStyle = 'rgba(246,243,234,0.12)'; c.fillRect(R.post - 5, py + th - 2, 2, BF.G - py - th + 2);
+      /* 流槽本體（耐火磚，U 形槽的側面） */
+      c.fillStyle = '#6b5a50'; c.strokeStyle = '#3d322c'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(R.hx, R.hy - 3); c.lineTo(R.sx, R.sy - 3); c.lineTo(R.sx, R.sy + th); c.lineTo(R.hx, R.hy + th + 4); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = '#9b8577'; c.lineWidth = 2; c.beginPath(); c.moveTo(R.hx, R.hy - 3); c.lineTo(R.sx, R.sy - 3); c.stroke();
+      /* 槽口的唇 */
+      c.fillStyle = '#5a4a42'; c.fillRect(R.sx - (R.dir < 0 ? 4 : 0), R.sy - 5, 4, th + 5);
+      /* 槽裡流動的液體：貼著槽面往下流 */
+      if (flow) {
+        c.save();
+        if (col === P_COL.iron) { c.globalCompositeOperation = 'lighter'; kBlob(c, '#ff7a2a', (R.hx + R.sx) / 2, (R.hy + R.sy) / 2, 46, 0.45); c.globalCompositeOperation = 'source-over'; }
+        c.strokeStyle = col; c.lineWidth = 5; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(R.hx, R.hy - 1); c.lineTo(R.sx, R.sy - 1); c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 1.6; c.setLineDash([5, 9]); c.lineDashOffset = -t * 50;
+        c.beginPath(); c.moveTo(R.hx, R.hy - 2); c.lineTo(R.sx, R.sy - 2); c.stroke();
+        c.setLineDash([]);
+        /* 槽口落下：初速很小，幾乎垂直往下掉，越掉越細 */
+        const x0 = R.sx + R.dir * 2, y0 = R.sy - 1, y1 = lvY, x1 = x0 + R.dir * 6;
+        const fg = c.createLinearGradient(0, y0, 0, y1); fg.addColorStop(0, col); fg.addColorStop(1, col);
+        c.fillStyle = fg;
+        c.beginPath(); c.moveTo(x0 - 3, y0); c.quadraticCurveTo(x0 + R.dir * 3 - 3, y0 + (y1 - y0) * 0.4, x1 - 2, y1);
+        c.lineTo(x1 + 2, y1); c.quadraticCurveTo(x0 + R.dir * 3 + 3, y0 + (y1 - y0) * 0.4, x0 + 3, y0); c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 1.4; c.setLineDash([4, 8]); c.lineDashOffset = -t * 70;
+        c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x0 + R.dir * 3, y0 + (y1 - y0) * 0.4, x1, y1); c.stroke(); c.setLineDash([]);
+        /* 落點水花 */
+        for (let k = 0; k < 3; k++) { const q = (t * 2.4 + k / 3) % 1; c.globalAlpha = 1 - q; c.fillStyle = col; c.beginPath(); c.arc(x1 + (k - 1) * 9 * q, y1 - 8 * Math.sin(Math.PI * q), 2.2, 0, Math.PI * 2); c.fill(); }
+        c.restore();
+      }
+      /* 爐壁上的孔：關著＝泥砲塞住的黏土塞；開著＝發亮的孔 */
+      if (open) {
+        c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, col === P_COL.iron ? '#ff7a2a' : '#9be05a', R.hx, R.hy + 2, 18, 0.6); c.restore();
+        c.fillStyle = col; c.beginPath(); c.ellipse(R.hx, R.hy + 2, 4, 7, 0, 0, Math.PI * 2); c.fill();
+      } else {
+        c.fillStyle = '#8c7a66'; c.strokeStyle = '#4a3d33'; c.lineWidth = 2;
+        c.beginPath(); c.ellipse(R.hx, R.hy + 2, 6, 8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      }
+    };
+    runner(BF_RUN.slag, BFS.tapSlag, BFS.flowSlag, P_COL.slag, BF.G - 17 - (44 - 6) * BFS.cartSlag);
+    runner(BF_RUN.iron, BFS.tapIron, BFS.flowIron, P_COL.iron, BF.G - 17 - (26 - 6) * BFS.cartIron);
   }
   /* 左：熔渣台車；右：鐵水台車 */
   function bfCarts(c) {
@@ -2717,7 +2748,7 @@
       c.fillStyle = '#26332f'; [x + 14, x + w - 14].forEach(cx => { c.beginPath(); c.arc(cx, BF.G - 7, 7, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#9aa6a8'; c.lineWidth = 2; c.stroke(); });
     };
     cart(94, 76, 44, BFS.cartSlag, P_COL.slag);
-    cart(500, 92, 36, BFS.cartIron, P_COL.iron);
+    cart(492, 96, 26, BFS.cartIron, P_COL.iron);
   }
   /* 爐溫：由上往下越來越熱 */
   function bfThermo(c, burn) {
@@ -2729,7 +2760,7 @@
     e_label(c, tr('低溫', 'Cooler'), x + 7, y1 - 12, '#8fdcff', 17, 'center');
     e_label(c, tr('高溫', 'Hotter'), x + 7, y2 + 30, '#ffb070', 17, 'center');
   }
-  const BF_ZONE = { mid: { x: 210, y: 190, w: 240, h: 170 }, slag: { x: 140, y: 494, w: 74, h: 54 }, iron: { x: 462, y: 536, w: 70, h: 50 } };
+  const BF_ZONE = { mid: { x: 210, y: 190, w: 240, h: 170 }, slag: { x: 140, y: 494, w: 74, h: 54 }, iron: { x: 456, y: 524, w: 76, h: 48 } };
   function bfTargets(c, t) {
     if (BFS.step >= 1 && !BFS.mag) kTarget(c, t, BF_ZONE.mid);
     if (bfLayers()) { if (!BFS.tapSlag && !BFS.seen.slag) kTarget(c, t, BF_ZONE.slag); if (!BFS.tapIron && !BFS.seen.iron) kTarget(c, t, BF_ZONE.iron); }
@@ -2740,10 +2771,10 @@
     e_label(c, tr('熱空氣', 'Hot air'), 150, 400, '#ffb070', 17, 'center');
     e_label(c, tr('爐氣', 'Top gas'), g.cx - 150, g.top - 72, col, 17, 'center');
     e_label(c, tr('送料車', 'Skip car'), 504, 40, col, 17, 'left');
-    e_label(c, tr('出渣口', 'Slag notch'), 128, 506, '#b8f08a', 17, 'center');
-    e_label(c, tr('出鐵口', 'Taphole'), 500, 528, '#ffb070', 17, 'center');
+    e_label(c, tr('出渣口', 'Slag notch'), 118, 492, '#b8f08a', 17, 'center');
+    e_label(c, tr('出鐵口', 'Taphole'), 520, 516, '#ffb070', 17, 'center');
     e_label(c, tr('熔渣台車', 'Slag cart'), 132, 630, col, 17, 'center');
-    e_label(c, tr('鐵水台車', 'Iron cart'), 546, 630, col, 17, 'center');
+    e_label(c, tr('鐵水台車', 'Iron cart'), 540, 630, col, 17, 'center');
     if (bfLayers() && BFS.guess) {
       const it = g.hy - BFS.iron, st = it - BFS.slag;
       e_label(c, tr('熔渣（比較輕，浮在上面）', 'Slag (lighter, floats)'), g.cx, st + BFS.slag / 2 + 7, '#b8f08a', 17, 'center');
