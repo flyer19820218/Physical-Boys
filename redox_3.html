@@ -3189,28 +3189,37 @@
   const OX = { W: 960, H: 500, B: 408, A: 190, Bx: 450, MAG: { x: 796, y: 262, r: 112 } };
   const OX_DAYS = [0, 1, 7, 30];
   const OX_O2A = [21, 21, 21, 20], OX_O2B = [21, 0.5, 0, 0];
-  const OXS = { di: 0, p: 1, t0: 0, last: 0, guess: null, cut: false, cutA: 0, seen: {}, fresh: null };
+  const OX_RUST = [0, 0.6, 0.9, 1];           /* 剪開時鐵粉生鏽的程度（第 0／1／7／30 天） */
+  const OX_FF = 2.2, OX_CUT_DUR = 2.6;        /* 快轉一格、剪開動畫的秒數 */
+  /* busy：快轉或剪開動畫進行中為 true（劇本用 !OXS.busy 判斷這一步播完） */
+  const OXS = { di: 0, p: 1, t0: 0, last: 0, guess: null, cut: false, cutA: 0, cutT: 0, busy: false, seen: {}, fresh: null };
   const oxDay = () => OXS.di - 1 + OXS.p;           /* 連續的「第幾格」：0～3 */
   function oxVal(arr) { const d = kClamp(oxDay(), 0, 3), i = Math.floor(d), f = d - i; return i >= 3 ? arr[3] : kLerp(arr[i], arr[i + 1], f); }
   function oxGuess(g) { if (OXS.di > 0 || OXS.p < 1) return; OXS.guess = g; OX_UI_KEY = ''; oxUI(); }
   function oxNext() {
-    if (!OXS.guess || OXS.p < 1 || OXS.di >= 3) return;
-    OXS.di++; OXS.p = 0; OXS.t0 = kNow(); OX_UI_KEY = ''; oxUI();
+    if (!OXS.guess || OXS.busy || OXS.p < 1 || OXS.di >= 3) return;
+    OXS.di++; OXS.p = 0; OXS.t0 = kNow(); OXS.busy = true; OX_UI_KEY = ''; oxUI();
   }
-  function oxCut() { if (OXS.cut || OXS.p < 1 || OXS.di < 1) return; OXS.cut = true; OXS.cutT = kNow(); oxSee('powder'); OX_UI_KEY = ''; oxUI(); }
-  function oxReset() { Object.assign(OXS, { di: 0, p: 1, guess: null, cut: false, cutA: 0, seen: {}, fresh: null }); oxNote(); OX_UI_KEY = ''; oxUI(); }
+  function oxCut() { if (OXS.cut || OXS.busy || OXS.p < 1 || OXS.di < 1) return; OXS.cut = true; OXS.cutT = kNow(); OXS.cutA = 0; OXS.busy = true; OX_UI_KEY = ''; oxUI(); }
+  function oxReset() { Object.assign(OXS, { di: 0, p: 1, guess: null, cut: false, cutA: 0, cutT: 0, busy: false, seen: {}, fresh: null }); oxNote(); OX_UI_KEY = ''; oxUI(); }
   function oxSee(k) { if (!OXS.seen[k]) { OXS.seen[k] = true; OXS.fresh = k; oxNote(); } }
 
   function oxStep(t, dt) {
     if (OXS.p < 1) {
-      OXS.p = kClamp((t - OXS.t0) / 2.2, 0, 1);
+      OXS.p = kClamp((t - OXS.t0) / OX_FF, 0, 1);
       if (OXS.p >= 1) {
         if (OXS.di >= 1) { oxSee('o2'); oxSee('bag'); oxSee('warm'); }
         if (OXS.di >= 3) oxSee('food');
         OX_UI_KEY = ''; oxUI();
       }
     }
-    OXS.cutA = kClamp(OXS.cutA + (OXS.cut ? dt : -dt) * 2, 0, 1);
+    OXS.cutA = OXS.cut ? kClamp((t - OXS.cutT) / OX_CUT_DUR, 0, 1) : 0;
+    const busy = OXS.p < 1 || (OXS.cut && OXS.cutA < 1);
+    if (busy !== OXS.busy) {
+      OXS.busy = busy;
+      if (!busy && OXS.cut) oxSee('powder');
+      OX_UI_KEY = ''; oxUI();
+    }
   }
   function oxDraw() {
     const cv = document.getElementById('oxyCanvas'); if (!cv) return;
@@ -3220,118 +3229,476 @@
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; e_noglow(c);
     c.clearRect(0, 0, OX.W, OX.H);
     c.drawImage(kBackground(OX.W, OX.H, OX.B), 0, 0);
+    if (window.ChemGlass) ChemGlass.bench(c, OX.B, OX.W, OX.H);
     const o2B = oxVal(OX_O2B), squeeze = (21 - o2B) / 21;
-    oxBag(c, t, OX.A, 'A', 0);
-    oxBag(c, t, OX.Bx, 'B', squeeze);
+    const gA = oxBagGeo(OX.A, 0), gB = oxBagGeo(OX.Bx, squeeze);
+    if (window.ChemGlass) { ChemGlass.shadow(c, OX.A + 6, gA.bot + 2, 270, 1); ChemGlass.shadow(c, OX.Bx + 6, gB.bot + 2, 270 * (1 - 0.06 * squeeze), 1); }
+    oxBag(c, t, gA, 'A', 0, o2B);
+    oxBag(c, t, gB, 'B', squeeze, o2B);
     oxGauge(c, OX.A, oxVal(OX_O2A), 'A');
     oxGauge(c, OX.Bx, o2B, 'B');
     oxCalendar(c);
-    oxMagnifier(c, t);
+    oxMagnifier(c, t, gB);
   }
-  /* 一個密封袋：squeeze 0～1（氧氣被吃掉，袋子往內縮一點，最多約五分之一） */
-  function oxBag(c, t, X, tag, squeeze) {
-    const w = 200, h = 230, top = OX.B - h - 4, pinch = squeeze * 20;
-    const dd = kClamp(oxDay(), 0, 3), spoil = tag === 'A' ? kClamp((dd - 1.4) / 1.6, 0, 1) : 0;
-    const path = () => {
-      c.beginPath();
-      c.moveTo(X - w / 2, top + 24);
-      c.lineTo(X + w / 2, top + 24);
-      c.quadraticCurveTo(X + w / 2 - pinch * 1.4, top + h * 0.55, X + w / 2 - 4, OX.B - 6);
-      c.lineTo(X - w / 2 + 4, OX.B - 6);
-      c.quadraticCurveTo(X - w / 2 + pinch * 1.4, top + h * 0.55, X - w / 2, top + 24);
+
+  /* ── 小工具 ── */
+  /* 寫字太寬時橫向壓扁（字高不變，仍 ≥ 22px），像包裝上的窄體字 */
+  function oxPrint(c, s, x, y, size, color, maxW, font) {
+    c.font = `bold ${size}px ${font || '"Noto Sans TC", "JetBrains Mono"'}`;
+    const w = c.measureText(s).width, k = maxW && w > maxW ? Math.max(0.6, maxW / w) : 1;
+    c.save(); c.translate(x, y); c.scale(k, 1);
+    c.fillStyle = color; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(s, 0, 0);
+    c.restore(); c.textAlign = 'left';
+  }
+  let OX_HATCH = null;
+  function oxHatch(c) {
+    if (OX_HATCH) return OX_HATCH;
+    const s = document.createElement('canvas'); s.width = s.height = 6;
+    const g = s.getContext('2d');
+    g.strokeStyle = 'rgba(235,248,255,0.55)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, 6); g.lineTo(6, 0); g.moveTo(-1, 1); g.lineTo(1, -1); g.moveTo(5, 7); g.lineTo(7, 5); g.stroke();
+    g.strokeStyle = 'rgba(235,248,255,0.25)';
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(6, 6); g.stroke();
+    return (OX_HATCH = c.createPattern(s, 'repeat'));
+  }
+  /* O₂ 分子：兩顆紅色氧原子 */
+  function oxO2(c, x, y, ang, s, a) {
+    if (a <= 0.02 || s <= 0.05) return;
+    const r = 5.6 * s, dx = Math.cos(ang) * 4.6 * s, dy = Math.sin(ang) * 4.6 * s;
+    c.save(); c.globalAlpha *= a;
+    [[x - dx, y - dy], [x + dx, y + dy]].forEach(([px, py]) => {
+      const g = c.createRadialGradient(px - r * 0.35, py - r * 0.4, r * 0.1, px, py, r);
+      g.addColorStop(0, '#ffb3a6'); g.addColorStop(0.5, '#ee4b3b'); g.addColorStop(1, '#8c2219');
+      c.fillStyle = g; c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2); c.fill();
+    });
+    c.restore();
+  }
+  const OX_MOL = (() => {
+    const r = kRand(41), L = [];
+    for (let i = 0; i < 12; i++) L.push({ u: (i % 4 + 0.15 + r() * 0.7) / 4, v: (Math.floor(i / 4) + 0.1 + r() * 0.8) / 3, ph: r() * 6.28, sp: 0.35 + r() * 0.45, ang: r() * 6.28, th: 0 });
+    const ord = L.map((m, i) => [r(), i]).sort((a, b) => a[0] - b[0]);
+    ord.forEach(([, i], k) => { L[i].th = 0.04 + k / 12 * 0.74; });
+    return L;
+  })();
+
+  /* 一片立體餅乾：(x,y)＝上表面中心；spoil 0～1 變質程度 */
+  function oxCookie(c, x, y, rx, spoil, seed, rot) {
+    const ry = rx * 0.4, th = 8, r = kRand(seed);
+    const top = kMix('#efc77f', '#94622f', spoil), mid = kMix('#dca557', '#7c4f24', spoil), rim = kMix('#b97430', '#5b3517', spoil), side = kMix('#9c5d25', '#4a2a12', spoil);
+    c.save(); c.translate(x, y); c.rotate(rot || 0);
+    /* 側面（烤色較深） */
+    let g = c.createLinearGradient(-rx, 0, rx, 0);
+    g.addColorStop(0, kMix('#6e3f17', '#2f1a0b', spoil)); g.addColorStop(0.35, side); g.addColorStop(0.75, side); g.addColorStop(1, kMix('#5a3212', '#2a170a', spoil));
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(-rx, 0); c.lineTo(-rx, th); c.ellipse(0, th, rx, ry, 0, Math.PI, 0, true); c.lineTo(rx, 0); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI, false); c.closePath(); c.fill();
+    /* 上表面 */
+    g = c.createRadialGradient(-rx * 0.2, -ry * 0.3, 2, 0, 0, rx);
+    g.addColorStop(0, top); g.addColorStop(0.6, mid); g.addColorStop(1, rim);
+    c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(255,236,200,0.35)'; c.lineWidth = 1.2; c.beginPath(); c.ellipse(0, -0.5, rx - 4, ry - 2, 0, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+    /* 表面小孔 */
+    [[-0.45, -0.1], [0, -0.35], [0.45, -0.1], [-0.2, 0.35], [0.25, 0.35], [0, 0.05]].forEach(([u, v]) => {
+      const hx = u * rx, hy = v * ry;
+      c.fillStyle = kMix('#7a4519', '#2c180a', spoil); c.beginPath(); c.ellipse(hx, hy, 2.4, 1.2, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,232,190,0.35)'; c.beginPath(); c.ellipse(hx, hy + 1.3, 2.2, 0.6, 0, 0, Math.PI); c.fill();
+    });
+    /* 糖粒 */
+    for (let i = 0; i < 9; i++) {
+      const a = r() * 6.28, d = Math.sqrt(r()) * 0.82, sx = Math.cos(a) * d * rx, sy = Math.sin(a) * d * ry;
+      c.fillStyle = `rgba(255,252,240,${0.85 - spoil * 0.45})`; c.save(); c.translate(sx, sy); c.rotate(r() * 3); c.fillRect(-1.3, -1, 2.6, 2); c.restore();
+    }
+    /* 油斑（變質） */
+    if (spoil > 0.05) {
+      for (let i = 0; i < 3; i++) {
+        const ox = (r() - 0.5) * rx * 1.1, oy = (r() - 0.5) * ry * 1.0, s = (5 + r() * 6) * spoil;
+        c.fillStyle = `rgba(70,40,12,${0.55 * spoil})`; c.beginPath(); c.ellipse(ox, oy, s * 1.3, s * 0.6, r(), 0, Math.PI * 2); c.fill();
+        c.fillStyle = `rgba(255,240,190,${0.45 * spoil})`; c.beginPath(); c.ellipse(ox - s * 0.4, oy - s * 0.2, s * 0.35, s * 0.15, 0, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.restore();
+  }
+
+  /* 脫氧劑小包（白色不織布、鋸齒封邊）：中心 (x,y)、寬高 w×h、rot 旋轉；size 印字大小、rust 透出的鏽色 */
+  function oxPacket(c, x, y, w, h, rot, size, rust) {
+    c.save(); c.translate(x, y); c.rotate(rot || 0);
+    const zig = () => {
+      c.beginPath(); const s = 4;
+      for (let i = 0; i <= w / s; i++) c.lineTo(-w / 2 + i * s, -h / 2 + (i % 2 ? 1.6 : -1.6));
+      for (let i = 0; i <= h / s; i++) c.lineTo(w / 2 + (i % 2 ? -1.6 : 1.6), -h / 2 + i * s);
+      for (let i = 0; i <= w / s; i++) c.lineTo(w / 2 - i * s, h / 2 + (i % 2 ? -1.6 : 1.6));
+      for (let i = 0; i <= h / s; i++) c.lineTo(-w / 2 + (i % 2 ? 1.6 : -1.6), h / 2 - i * s);
       c.closePath();
     };
-    /* 內容物：四片餅乾（A 袋久了顏色變深、出現斑點） */
-    const ck = kMix('#e2b56a', '#8a5a2b', spoil);
-    [[-52, 150], [0, 158], [52, 150], [-8, 110]].forEach(([dx, dy], i) => {
-      const x = X + dx * (1 - squeeze * 0.12), y = top + dy + squeeze * 6;
-      c.fillStyle = ck; c.beginPath(); c.ellipse(x, y, 30, 22, 0, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = 'rgba(80,50,20,0.5)'; c.lineWidth = 2; c.stroke();
-      c.fillStyle = 'rgba(90,55,25,0.55)';
-      for (let k = 0; k < 5; k++) { c.beginPath(); c.arc(x - 14 + k * 7, y - 4 + (k % 2) * 8, 2, 0, Math.PI * 2); c.fill(); }
-      if (spoil > 0.3) { c.fillStyle = `rgba(70,50,20,${0.5 * spoil})`; c.beginPath(); c.arc(x + 8, y + 3, 6 * spoil, 0, Math.PI * 2); c.fill(); }
-    });
-    if (tag === 'B') {
-      /* 脫氧劑小包 */
-      const px = X + 44, py = top + 76;
-      c.save(); c.translate(px, py); c.rotate(-0.12);
-      c.fillStyle = '#f2efe6'; e_rr(c, -34, -24, 68, 48, 4); c.fill();
-      c.strokeStyle = '#c9c3b2'; c.lineWidth = 1.5; c.setLineDash([3, 3]); e_rr(c, -30, -20, 60, 40, 3); c.stroke(); c.setLineDash([]);
-      c.fillStyle = '#b8322a'; c.font = 'bold 15px "Noto Sans TC"'; c.textAlign = 'center';
-      c.fillText(tr('脫氧劑', 'Absorber'), 0, -1);
-      c.fillStyle = '#6b6457'; c.font = 'bold 11px "Noto Sans TC"'; c.fillText(tr('請勿食用', 'Do not eat'), 0, 14);
-      c.textAlign = 'left';
+    c.fillStyle = 'rgba(6,16,12,0.28)'; c.save(); c.translate(3, 4); zig(); c.fill(); c.restore();
+    const g = c.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    g.addColorStop(0, '#fbf9f2'); g.addColorStop(0.55, '#ece7da'); g.addColorStop(1, '#d6cfbe');
+    zig(); c.fillStyle = g; c.fill();
+    /* 不織布纖維＋鐵粉透出的顏色 */
+    c.save(); zig(); c.clip();
+    const r = kRand(77);
+    for (let i = 0; i < 70; i++) {
+      const px = (r() - 0.5) * w, py = (r() - 0.5) * h;
+      c.fillStyle = r() < (rust || 0) * 0.6 ? 'rgba(170,80,40,0.22)' : 'rgba(110,104,92,0.12)';
+      c.beginPath(); c.arc(px, py, 1 + r() * 1.6, 0, Math.PI * 2); c.fill();
+    }
+    c.strokeStyle = 'rgba(150,140,120,0.16)'; c.lineWidth = 0.8;
+    for (let i = 0; i < 14; i++) { const px = (r() - 0.5) * w, py = (r() - 0.5) * h; c.beginPath(); c.moveTo(px, py); c.quadraticCurveTo(px + 6, py + (r() - 0.5) * 8, px + 12, py + (r() - 0.5) * 6); c.stroke(); }
+    c.restore();
+    /* 封邊壓紋 */
+    c.strokeStyle = 'rgba(160,150,130,0.6)'; c.lineWidth = 1; c.setLineDash([2, 2]);
+    e_rr(c, -w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 2); c.stroke(); c.setLineDash([]);
+    zig(); c.strokeStyle = 'rgba(150,140,120,0.7)'; c.lineWidth = 1; c.stroke();
+    /* 印字 */
+    const s = size || 22;
+    oxPrint(c, tr('脫氧劑', 'ABSORBER'), 0, -s * 0.1, s, '#c0392b', w - 16);
+    oxPrint(c, tr('請勿食用', 'DO NOT EAT'), 0, s * 1.05, s, '#5d564a', w - 16);
+    c.restore();
+  }
+
+  /* 剪刀：(x,y)＝支點；刀尖朝 rot 方向（0＝朝左）；open 0～1 */
+  function oxScissors(c, x, y, s, open, rot) {
+    const a = 0.06 + open * 0.34;
+    c.save(); c.translate(x, y); c.rotate(rot || 0); c.scale(s, s);
+    const piece = (sg) => {
+      c.save(); c.rotate(sg * a);
+      /* 刀刃 */
+      const g = c.createLinearGradient(0, -6, 0, 6);
+      g.addColorStop(0, '#fbfdfe'); g.addColorStop(0.5, '#b9c4c9'); g.addColorStop(1, '#7c888e');
+      c.fillStyle = g; c.beginPath();
+      c.moveTo(10, -sg * 5); c.lineTo(-62, -sg * 1.2); c.quadraticCurveTo(-65, 0, -62, sg * 0.6); c.lineTo(8, sg * 4); c.closePath(); c.fill();
+      c.strokeStyle = 'rgba(40,52,58,0.6)'; c.lineWidth = 0.8; c.stroke();
+      /* 握把 */
+      c.strokeStyle = '#d9662f'; c.lineWidth = 6;
+      c.beginPath(); c.moveTo(6, sg * 3); c.quadraticCurveTo(20, sg * 12, 30, sg * 15); c.stroke();
+      c.beginPath(); c.ellipse(40, sg * 17, 12, 8, sg * 0.25, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = '#ff9a5c'; c.lineWidth = 2;
+      c.beginPath(); c.ellipse(40, sg * 17 - 1.5, 11, 6.5, sg * 0.25, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
       c.restore();
-      /* 剛放進去的前一天：鐵粉生鏽會放熱 */
-      const warm = kClamp(1 - Math.abs(dd - 0.5) * 2, 0, 1);
-      if (warm > 0.05) {
-        c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ff7a2a', px, py, 60, 0.35 * warm); c.restore();
-        c.save(); c.globalAlpha = warm; c.strokeStyle = 'rgba(255,160,90,0.9)'; c.lineWidth = 2.5;
-        for (let i = -1; i <= 1; i++) { c.beginPath(); for (let k = 0; k <= 10; k++) { const yy = py - 34 - k * 4, xx = px + i * 14 + Math.sin(k * 0.9 + t * 6 + i) * 4; k ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke(); }
+    };
+    piece(-1); piece(1);
+    c.fillStyle = '#5b666b'; c.beginPath(); c.arc(0, 0, 3.4, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#e8eef0'; c.beginPath(); c.arc(-0.8, -0.8, 1.2, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+
+  /* 夾鏈袋的形狀：氧氣被吃掉（squeeze 0→1），袋身變窄、側面由鼓變凹 */
+  function oxBagGeo(X, squeeze) {
+    const hw = 112 * (1 - 0.1 * squeeze), top = 156 + 8 * squeeze, bot = 414, bul = 10 - 28 * squeeze;
+    return { X, hw, top, bot, bul, L: X - hw, R: X + hw, body: top + 40, sq: squeeze };
+  }
+  function oxBagPath(c, g) {
+    const { L, R, top, bot, bul, body, X } = g;
+    c.beginPath();
+    c.moveTo(L, top); c.lineTo(R, top); c.lineTo(R, body);
+    c.bezierCurveTo(R + bul, body + 66, R + bul, bot - 66, R - 4, bot - 3);
+    c.quadraticCurveTo(X, bot + 6, L + 4, bot - 3);
+    c.bezierCurveTo(L - bul, bot - 66, L - bul, body + 66, L, body);
+    c.closePath();
+  }
+  function oxBag(c, t, g, tag, squeeze, o2B) {
+    const { X, L, R, top, bot, hw, body, bul } = g;
+    const dd = kClamp(oxDay(), 0, 3), spoil = tag === 'A' ? kClamp((dd - 1.4) / 1.6, 0, 1) : 0;
+    const tagCol = tag === 'A' ? '#4dd2ff' : '#ff8040';
+    const pk = { x: X + 22, y: 336 };
+    /* 後層塑膠膜 */
+    oxBagPath(c, g);
+    let gr = c.createLinearGradient(L, 0, R, 0);
+    gr.addColorStop(0, 'rgba(170,210,230,0.16)'); gr.addColorStop(0.5, 'rgba(170,210,230,0.05)'); gr.addColorStop(1, 'rgba(120,160,185,0.2)');
+    c.fillStyle = gr; c.fill();
+    /* 袋底摺邊（立體袋底） */
+    c.strokeStyle = 'rgba(220,240,252,0.35)'; c.lineWidth = 1.5;
+    c.beginPath(); c.ellipse(X, bot - 6, hw - 10, 7, 0, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+
+    c.save(); oxBagPath(c, g); c.clip();
+    /* 脫氧劑（B 袋），放在餅乾後面 */
+    if (tag === 'B') {
+      const warm = dd <= 1 ? (dd < 0.5 ? dd * 2 : 1 - (dd - 0.5) * 1.5) : kClamp(0.25 - (dd - 1) * 0.5, 0, 1);
+      if (warm > 0.02) {
+        c.save(); c.globalCompositeOperation = 'lighter';
+        kBlob(c, '#ff7a2a', pk.x, pk.y, 92, 0.42 * warm); kBlob(c, '#ffb060', pk.x, pk.y, 50, 0.3 * warm);
+        c.restore();
+      }
+      const rust = OX_RUST[Math.min(3, Math.floor(dd + 1e-6))] * (dd >= 1 ? 1 : dd);
+      oxPacket(c, pk.x, pk.y, 106, 74, 0.12, 22, rust);
+      if (warm > 0.05) {   /* 熱氣微微往上飄 */
+        c.save(); c.globalAlpha = warm * 0.9; c.strokeStyle = 'rgba(255,170,100,0.85)'; c.lineWidth = 2.5; c.lineCap = 'round';
+        for (let i = -1; i <= 1; i++) { c.beginPath(); for (let k = 0; k <= 9; k++) { const yy = pk.y - 44 - k * 5, xx = pk.x + i * 22 + Math.sin(k * 0.9 + t * 5 + i) * 4; k ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke(); }
         c.restore();
       }
     }
-    if (spoil > 0.4) {   /* 油耗味 */
-      c.save(); c.globalAlpha = (spoil - 0.4) / 0.6; c.strokeStyle = 'rgba(190,200,120,0.8)'; c.lineWidth = 2.5;
-      for (let i = -1; i <= 1; i++) { c.beginPath(); for (let k = 0; k <= 10; k++) { const yy = top + 90 - k * 4, xx = X + i * 30 + Math.sin(k * 0.8 + t * 3 + i) * 5; k ? c.lineTo(xx, yy) : c.moveTo(xx, yy); } c.stroke(); }
+    /* 餅乾：下排三片、上排兩片 */
+    const sx = 1 - squeeze * 0.06;
+    [[-58, 392, 0.03, 11], [0, 395, -0.02, 12], [58, 392, 0.04, 13], [-29, 376, -0.07, 14], [29, 375, 0.06, 15]].forEach(([dx, y, rot, sd]) => {
+      oxCookie(c, X + dx * sx, y + squeeze * 2, 33, spoil, sd + (tag === 'A' ? 0 : 20), rot);
+    });
+    /* 袋內的氧氣分子 */
+    const q = tag === 'B' ? 1 - o2B / 21 : 0;
+    OX_MOL.forEach((m, i) => {
+      const wx = L + 30 + m.u * (2 * hw - 60) + Math.sin(t * m.sp + m.ph) * 12;
+      const wy = top + 56 + m.v * 118 + Math.cos(t * m.sp * 0.8 + m.ph * 1.3) * 9;
+      const ang = m.ang + t * m.sp * 0.7;
+      if (tag === 'A') { oxO2(c, wx, wy, ang, 1, spoil > 0.9 && i === 11 ? 1.6 - spoil * 0.6 : 1); return; }
+      const k = kClamp((q - m.th) / 0.22, 0, 1);
+      if (k >= 1) return;
+      const e = kEase(k), tx = pk.x + Math.cos(m.ph) * 22, ty = pk.y + Math.sin(m.ph) * 14;
+      const x = kLerp(wx, tx, e), y = kLerp(wy, ty, e), s = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+      oxO2(c, x, y, ang, s, s);
+      if (k > 0.7) { c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#ffb060', tx, ty, 16, (1 - s) * 0.8 * s * 2); c.restore(); }
+    });
+    /* 油耗味：淡淡的波浪往上冒 */
+    if (spoil > 0.4) {
+      c.save(); c.globalAlpha = (spoil - 0.4) / 0.6 * 0.85; c.strokeStyle = 'rgba(205,214,120,0.85)'; c.lineWidth = 3; c.lineCap = 'round';
+      for (let i = -1; i <= 1; i++) {
+        const rise = ((t * 0.35 + i * 0.33) % 1 + 1) % 1;
+        c.beginPath();
+        for (let k = 0; k <= 12; k++) { const yy = 352 - rise * 40 - k * 9, xx = X + i * 52 + Math.sin(k * 0.8 + t * 3 + i * 2) * 7; k ? c.lineTo(xx, yy) : c.moveTo(xx, yy); }
+        c.stroke();
+      }
       c.restore();
     }
-    /* 袋子本體（透明塑膠膜）＋夾鏈 */
-    path(); c.fillStyle = 'rgba(200,230,245,0.10)'; c.fill();
-    c.strokeStyle = 'rgba(225,242,255,0.75)'; c.lineWidth = 2.5; c.stroke();
-    if (squeeze > 0.2) { c.strokeStyle = `rgba(225,242,255,${0.35 * squeeze})`; c.lineWidth = 1.5; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(X - 70 + i * 60, top + 40); c.quadraticCurveTo(X - 60 + i * 60, top + 90, X - 72 + i * 60, top + 140); c.stroke(); } }
-    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(X - w / 2 + 14, top + 34, 8, h - 60);
-    c.fillStyle = tag === 'A' ? '#4dd2ff' : '#ff8040'; c.fillRect(X - w / 2, top + 16, w, 7);
-    c.fillStyle = 'rgba(225,242,255,0.5)'; c.fillRect(X - w / 2, top + 4, w, 12);
-    e_label(c, tag === 'A' ? tr('A 袋：只有餅乾', 'Bag A: cookies only') : tr('B 袋：餅乾＋脫氧劑', 'Bag B: cookies + absorber'), X, OX.B + 38, '#f6f3ea', 18, 'center');
-    if (spoil > 0.8) e_label(c, tr('顏色變深、有油耗味', 'Darker, smells rancid'), X, top - 8, '#d7e08a', 17, 'center');
+    /* 前層塑膠膜：鼓鼓的反光 */
+    gr = c.createLinearGradient(L, 0, R, 0);
+    gr.addColorStop(0, 'rgba(225,244,255,0.30)'); gr.addColorStop(0.14, 'rgba(225,244,255,0.10)'); gr.addColorStop(0.5, 'rgba(225,244,255,0.03)');
+    gr.addColorStop(0.86, 'rgba(160,200,225,0.10)'); gr.addColorStop(1, 'rgba(160,200,225,0.28)');
+    c.fillStyle = gr; c.fillRect(L - 20, top, 2 * hw + 40, bot - top + 10);
+    kBlob(c, '#e8f6ff', X - hw * 0.35, body + 70, 70, 0.16 * (1 - squeeze));
+    /* 袋面往內凹：兩側陰影＋被吸到餅乾上的膜線 */
+    if (squeeze > 0.02) {
+      c.globalAlpha = squeeze;
+      gr = c.createLinearGradient(L, 0, L + 46, 0); gr.addColorStop(0, 'rgba(6,16,12,0.3)'); gr.addColorStop(1, 'rgba(6,16,12,0)');
+      c.fillStyle = gr; c.fillRect(L - 20, body, 66, bot - body);
+      gr = c.createLinearGradient(R, 0, R - 46, 0); gr.addColorStop(0, 'rgba(6,16,12,0.3)'); gr.addColorStop(1, 'rgba(6,16,12,0)');
+      c.fillStyle = gr; c.fillRect(R - 46, body, 66, bot - body);
+      c.strokeStyle = 'rgba(235,248,255,0.55)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(L + 8, 380); c.bezierCurveTo(X - 70, 352, X - 40, 356, X - 30, 358); c.bezierCurveTo(X + 10, 356, X + 60, 300, R - 8, 372); c.stroke();
+      /* 皺褶：一暗一亮兩條線 */
+      [[-0.62, 214, -0.4, 296, -0.7, 352], [-0.2, 206, -0.05, 260, -0.28, 318], [0.18, 204, 0.32, 250, 0.12, 296], [0.6, 212, 0.4, 256, 0.66, 318],
+        [-0.8, 300, -0.55, 330, -0.75, 372], [0.8, 290, 0.58, 300, 0.78, 360]].forEach(([u0, y0, u1, y1, u2, y2]) => {
+        c.strokeStyle = 'rgba(6,16,12,0.28)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(X + u0 * hw, y0); c.quadraticCurveTo(X + u1 * hw, y1, X + u2 * hw, y2); c.stroke();
+        c.strokeStyle = 'rgba(240,250,255,0.5)'; c.lineWidth = 1.4;
+        c.beginPath(); c.moveTo(X + u0 * hw + 2.5, y0); c.quadraticCurveTo(X + u1 * hw + 2.5, y1, X + u2 * hw + 2.5, y2); c.stroke();
+      });
+      c.globalAlpha = 1;
+    }
+    /* 熱封邊紋路（兩側、袋底、上緣） */
+    c.strokeStyle = oxHatch(c); c.lineWidth = 16;
+    oxBagPath(c, g); c.stroke();
+    c.fillStyle = oxHatch(c); c.fillRect(L, top, 2 * hw, 14);
+    c.restore();
+
+    /* 夾鏈條 */
+    const zy = top + 22;
+    c.fillStyle = 'rgba(225,244,255,0.18)'; c.fillRect(L + 1, zy - 7, 2 * hw - 2, 15);
+    [zy - 3, zy + 4].forEach((yy, i) => {
+      c.strokeStyle = tagCol; c.globalAlpha = i ? 0.75 : 0.95; c.lineWidth = 4.5; c.beginPath(); c.moveTo(L + 3, yy); c.lineTo(R - 3, yy); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(L + 4, yy - 1.6); c.lineTo(R - 4, yy - 1.6); c.stroke();
+      c.globalAlpha = 1;
+    });
+    c.fillStyle = 'rgba(225,244,255,0.55)'; c.fillRect(L, zy - 9, 7, 20); c.fillRect(R - 7, zy - 9, 7, 20);
+    /* 撕口 */
+    c.fillStyle = '#16372d';
+    [[L, 1], [R, -1]].forEach(([ex, d]) => { c.beginPath(); c.moveTo(ex, top + 7); c.lineTo(ex + d * 6, top + 10); c.lineTo(ex, top + 13); c.closePath(); c.fill(); });
+    /* 小皺褶（角落） */
+    c.strokeStyle = 'rgba(235,248,255,0.4)'; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(L + 10, body + 4); c.quadraticCurveTo(L + 22, body + 18, L + 18, body + 40); c.stroke();
+    c.beginPath(); c.moveTo(R - 12, body + 4); c.quadraticCurveTo(R - 26, body + 20, R - 20, body + 44); c.stroke();
+    c.beginPath(); c.moveTo(L + 14, bot - 10); c.quadraticCurveTo(L + 30, bot - 26, L + 26, bot - 46); c.stroke();
+    /* 外框＋高光 */
+    oxBagPath(c, g); c.strokeStyle = 'rgba(225,242,255,0.82)'; c.lineWidth = 2.2; c.stroke();
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 8;
+    c.beginPath(); c.moveTo(L + 22 - bul * 0.3, body + 20); c.bezierCurveTo(L + 16 - bul * 0.6, body + 90, L + 16 - bul * 0.6, bot - 90, L + 24, bot - 40); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(L + 32 - bul * 0.3, body + 30); c.bezierCurveTo(L + 27 - bul * 0.6, body + 80, L + 27 - bul * 0.6, body + 120, L + 30, body + 150); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(R - 18 + bul * 0.3, body + 40); c.bezierCurveTo(R - 14 + bul * 0.6, body + 100, R - 14 + bul * 0.6, bot - 80, R - 20, bot - 50); c.stroke();
+    c.lineCap = 'butt';
+
+    /* 桌面上的標示 */
+    e_label(c, tr(`${tag} 袋`, `Bag ${tag}`), X, 446, tagCol, 24, 'center');
+    e_label(c, tag === 'A' ? tr('只有餅乾', 'Cookies only') : tr('餅乾＋脫氧劑', 'Cookies + absorber'), X, 478, '#f6f3ea', 22, 'center');
+    /* 袋子上方的觀察提示 */
+    if (tag === 'A' && spoil > 0.8) { c.globalAlpha = (spoil - 0.8) / 0.2; e_label(c, tr('顏色變深、有油耗味', 'Darker, smells rancid'), X, 136, '#d7e08a', 22, 'center'); c.globalAlpha = 1; }
+    if (tag === 'B') {
+      const warm = dd <= 1 ? (dd < 0.5 ? dd * 2 : 1 - (dd - 0.5) * 1.5) : 0;
+      if (warm > 0.3) { c.globalAlpha = Math.min(1, (warm - 0.3) * 3); e_label(c, tr('脫氧劑微微發熱', 'Packet warms up'), X, 136, '#ffb070', 22, 'center'); c.globalAlpha = 1; }
+      else if (dd >= 0.95) e_label(c, tr('袋子扁下去一點', 'Bag shrank a little'), X, 136, '#ffe066', 22, 'center');
+    }
   }
   /* 氧氣濃度計 */
   function oxGauge(c, X, v, tag) {
-    const x = X - 80, y = 24, w = 160, h = 26;
-    c.fillStyle = 'rgba(11,26,21,0.8)'; e_rr(c, x - 8, y - 6, w + 16, 72, 10); c.fill();
-    c.fillStyle = '#26332f'; e_rr(c, x, y + 30, w, h, 6); c.fill();
-    const f = kClamp(v / 21, 0, 1);
-    if (f > 0.005) { c.fillStyle = '#55e9ff'; e_rr(c, x, y + 30, Math.max(12, w * f), h, 6); c.fill(); }
-    c.strokeStyle = 'rgba(246,243,234,0.4)'; c.lineWidth = 1.5; e_rr(c, x, y + 30, w, h, 6); c.stroke();
+    const w = 236, x = X - w / 2, y = 12, h = 86;
+    c.fillStyle = 'rgba(6,16,12,0.35)'; e_rr(c, x + 3, y + 5, w, h, 12); c.fill();
+    let g = c.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, '#1d3d34'); g.addColorStop(1, '#0d211b');
+    c.fillStyle = g; e_rr(c, x, y, w, h, 12); c.fill();
+    c.strokeStyle = 'rgba(246,243,234,0.2)'; c.lineWidth = 1.5; c.stroke();
+    /* 標籤圓點 */
+    const tc = tag === 'A' ? '#4dd2ff' : '#ff8040';
+    c.fillStyle = tc; c.beginPath(); c.arc(x + 25, y + 27, 15, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#11261f'; c.font = 'bold 22px "JetBrains Mono"'; c.textAlign = 'center'; c.fillText(tag, x + 25, y + 35); c.textAlign = 'left';
+    kRich(c, tr('氧氣 O_2', 'Oxygen O_2'), x + 44, y + 34, 22, '#8fe9ff', 'left');
     const txt = v < 0.3 ? '0%' : (v < 1 ? '≈0%' : Math.round(v) + '%');
-    kRich(c, tr('氧氣 O_2', 'Oxygen O_2'), x, y + 20, 17, '#8fe9ff', 'left');
-    kRich(c, txt, x + w, y + 20, 19, '#f6f3ea', 'right');
+    c.font = 'bold 26px "JetBrains Mono"'; c.fillStyle = v < 1 ? '#ffb070' : '#f6f3ea'; c.textAlign = 'right'; c.fillText(txt, x + w - 14, y + 35); c.textAlign = 'left';
+    /* 計量條 */
+    const bx = x + 14, by = y + 50, bw = w - 28, bh = 22;
+    g = c.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, '#0a1814'); g.addColorStop(1, '#22352f');
+    c.fillStyle = g; e_rr(c, bx, by, bw, bh, 11); c.fill();
+    const f = kClamp(v / 21, 0, 1);
+    if (f > 0.004) {
+      c.save(); e_rr(c, bx, by, bw, bh, 11); c.clip();
+      g = c.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, '#1d9fd0'); g.addColorStop(1, '#6ff0ff');
+      c.fillStyle = g; e_rr(c, bx, by, Math.max(bh, bw * f), bh, 11); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.35)'; e_rr(c, bx + 6, by + 3, Math.max(4, bw * f - 12), 6, 3); c.fill();
+      c.restore();
+    }
+    c.strokeStyle = 'rgba(246,243,234,0.18)'; c.lineWidth = 1;
+    [5, 10, 15, 20].forEach(p => { const tx = bx + bw * p / 21; c.beginPath(); c.moveTo(tx, by + 3); c.lineTo(tx, by + bh - 3); c.stroke(); });
+    c.strokeStyle = 'rgba(246,243,234,0.4)'; c.lineWidth = 1.5; e_rr(c, bx, by, bw, bh, 11); c.stroke();
   }
+  /* 撕頁日曆：快轉時一頁一頁翻過去 */
   function oxCalendar(c) {
-    const x = 690, y = 22, w = 212, h = 104;
-    c.fillStyle = '#f2efe6'; e_rr(c, x, y, w, h, 10); c.fill();
-    c.fillStyle = '#b8322a'; e_rr(c, x, y, w, 30, 10); c.fill(); c.fillRect(x, y + 18, w, 12);
-    e_txt(c, tr('經過時間', 'Time passed'), x + w / 2, y + 22, '#fff4e6', 17, 'center');
-    const d = OXS.p < 1 ? Math.round(kLerp(OX_DAYS[Math.max(0, OXS.di - 1)], OX_DAYS[OXS.di], kEase(OXS.p))) : OX_DAYS[OXS.di];
-    e_txt(c, d === 0 ? tr('剛封好', 'Just sealed') : tr(`第 ${d} 天`, `Day ${d}`), x + w / 2, y + 80, '#23332e', d === 0 ? 30 : 36, 'center');
+    const x = 690, y = 18, w = 212, h = 122;
+    const prev = OX_DAYS[Math.max(0, OXS.di - 1)], cur = OX_DAYS[OXS.di];
+    let dc = OXS.p < 1 ? kLerp(prev, cur, kEase(OXS.p)) : cur;
+    let n = Math.floor(dc + 1e-6), fr = dc - n;
+    if (OXS.p >= 1) { n = cur; fr = 0; }
+    c.fillStyle = 'rgba(6,16,12,0.4)'; e_rr(c, x + 4, y + 6, w, h, 10); c.fill();
+    /* 底板＋紅色抬頭 */
+    c.fillStyle = '#d9d2c0'; e_rr(c, x, y, w, h, 10); c.fill();
+    let g = c.createLinearGradient(0, y, 0, y + 34); g.addColorStop(0, '#d0453a'); g.addColorStop(1, '#a52c24');
+    c.fillStyle = g; e_rr(c, x, y, w, 34, 10); c.fill(); c.fillRect(x, y + 22, w, 12);
+    e_txt(c, tr('經過時間', 'Time passed'), x + w / 2, y + 27, '#fff4e6', 22, 'center');
+    const px = x + 8, py = y + 40, pw = w - 16, ph = h - 46;
+    const page = (num, sy, shade) => {
+      c.save(); c.translate(px, py); c.scale(1, Math.max(0.001, sy));
+      g = c.createLinearGradient(0, 0, 0, ph); g.addColorStop(0, '#fbf8ef'); g.addColorStop(1, '#ece6d6');
+      c.fillStyle = g; e_rr(c, 0, 0, pw, ph, 5); c.fill();
+      c.strokeStyle = 'rgba(120,100,80,0.25)'; c.lineWidth = 1; c.stroke();
+      if (num === 0) e_txt(c, tr('剛封好', 'Just sealed'), pw / 2, ph * 0.66, '#23332e', 28, 'center');
+      else {
+        const pre = tr('第', 'Day'), post = tr('天', ''), ns = String(num);
+        c.font = 'bold 22px "Noto Sans TC"'; const w1 = c.measureText(pre).width, w3 = post ? c.measureText(post).width : 0;
+        c.font = 'bold 50px "JetBrains Mono"'; const w2 = c.measureText(ns).width;
+        const gap = 8, tot = w1 + w2 + w3 + gap * (post ? 2 : 1);
+        let cx = pw / 2 - tot / 2;
+        e_txt(c, pre, cx, ph * 0.7, '#5d564a', 22, 'left'); cx += w1 + gap;
+        c.font = 'bold 50px "JetBrains Mono"'; c.fillStyle = '#b8322a'; c.textAlign = 'left'; c.fillText(ns, cx, ph * 0.78); cx += w2 + gap;
+        if (post) e_txt(c, post, cx, ph * 0.7, '#5d564a', 22, 'left');
+      }
+      if (shade > 0) { c.fillStyle = `rgba(6,16,12,${shade})`; e_rr(c, 0, 0, pw, ph, 5); c.fill(); }
+      c.restore();
+    };
+    if (fr > 0.001) {
+      page(n + 1, 1, 0);
+      /* 正在翻起的那一頁：以上緣為軸往上翻 */
+      c.fillStyle = `rgba(6,16,12,${0.25 * (1 - fr)})`; c.fillRect(px, py + ph * (1 - fr), pw, 6);
+      page(n, 1 - fr, fr * 0.35);
+    } else page(n, 1, 0);
+    /* 線圈 */
+    [x + 17, x + w - 17].forEach(rx => {
+      c.fillStyle = '#5a1712'; c.beginPath(); c.ellipse(rx, y + 40, 5, 3, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#cfd6d8'; c.lineWidth = 3; c.beginPath(); c.ellipse(rx, y + 30, 5, 12, 0, Math.PI * 0.55, Math.PI * 1.45 + Math.PI); c.stroke();
+    });
   }
-  /* 剪開脫氧劑：放大看鐵粉 */
-  function oxMagnifier(c, t) {
-    const M = OX.MAG, a = OXS.cutA;
+  /* 剪開脫氧劑：剪刀剪開小包 → 放大看鐵粉 */
+  const OX_GRAIN = (() => {
+    const r = kRand(9), L = [];
+    for (let i = 0; i < 240; i++) {
+      const a = r() * 6.28, d = Math.sqrt(r()) * 1.05, n = 5 + Math.floor(r() * 3), pts = [];
+      for (let k = 0; k < n; k++) pts.push([Math.cos(k / n * 6.28), Math.sin(k / n * 6.28), 0.65 + r() * 0.45]);
+      L.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, s: 3 + r() * 5, rot: r() * 6.28, pts, k: r(), sh: r() });
+    }
+    return L;
+  })();
+  function oxPowder(c, M, rust, a) {
+    c.save(); c.globalAlpha *= a;
+    c.fillStyle = kMix('#2a2a2b', '#4a2a1e', rust); c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.fill();
+    const r = kRand(5);
+    for (let i = 0; i < 9; i++) kBlob(c, '#b4552a', M.x + (r() - 0.5) * M.r * 1.6, M.y + (r() - 0.5) * M.r * 1.6, 30 + r() * 30, 0.55 * rust);
+    OX_GRAIN.forEach(gn => {
+      const x = M.x + gn.x * M.r, y = M.y + gn.y * M.r, rs = gn.k < rust * 0.92;
+      c.fillStyle = rs ? kMix('#7a2e1c', '#c8652e', gn.sh) : kMix('#232527', '#6a6f73', gn.sh);
+      c.beginPath();
+      gn.pts.forEach(([u, v, f], k) => { const px = x + (u * Math.cos(gn.rot) - v * Math.sin(gn.rot)) * gn.s * f, py = y + (u * Math.sin(gn.rot) + v * Math.cos(gn.rot)) * gn.s * f; k ? c.lineTo(px, py) : c.moveTo(px, py); });
+      c.closePath(); c.fill();
+      c.fillStyle = rs ? 'rgba(255,190,130,0.35)' : 'rgba(235,240,245,0.55)';
+      c.beginPath(); c.arc(x - gn.s * 0.3, y - gn.s * 0.3, gn.s * 0.22, 0, Math.PI * 2); c.fill();
+    });
+    for (let i = 0; i < 5; i++) kBlob(c, '#c0622e', M.x + (r() - 0.5) * M.r * 1.4, M.y + (r() - 0.5) * M.r * 1.4, 18 + r() * 16, 0.35 * rust);
+    c.restore();
+  }
+  function oxMagnifier(c, t, gB) {
+    const M = OX.MAG, pk = { x: gB.X + 22, y: 336 };
     c.save();
-    c.fillStyle = 'rgba(11,26,21,0.72)'; c.beginPath(); c.arc(M.x, M.y, M.r + 6, 0, Math.PI * 2); c.fill();
-    if (a <= 0) {
+    if (!OXS.cut) {
+      c.fillStyle = 'rgba(11,26,21,0.72)'; c.beginPath(); c.arc(M.x, M.y, M.r + 6, 0, Math.PI * 2); c.fill();
       c.strokeStyle = 'rgba(246,243,234,0.35)'; c.lineWidth = 2; c.setLineDash([8, 8]); c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
-      e_txt(c, '✂️', M.x, M.y - 4, '#f6f3ea', 36, 'center');
-      e_txt(c, tr('剪開脫氧劑', 'Cut the packet'), M.x, M.y + 34, '#cfdad5', 18, 'center');
-      e_txt(c, tr('看看裡面', 'to look inside'), M.x, M.y + 60, '#cfdad5', 18, 'center');
+      oxScissors(c, M.x + 4, M.y - 34, 0.75, 0.5 + 0.5 * Math.sin(t * 2.5), -0.5);
+      e_txt(c, tr('剪開脫氧劑', 'Cut the packet'), M.x, M.y + 34, '#cfdad5', 22, 'center');
+      e_txt(c, tr('看看裡面', 'to look inside'), M.x, M.y + 64, '#cfdad5', 22, 'center');
       c.restore(); return;
     }
-    c.globalAlpha = a;
-    c.setLineDash([6, 6]); c.strokeStyle = 'rgba(246,243,234,0.4)'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(M.x - M.r, M.y); c.lineTo(OX.Bx + 70, 250); c.stroke(); c.setLineDash([]);
-    c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.fillStyle = '#e9e3d4'; c.fill();
-    c.save(); c.clip();
-    const rust = OXS.di >= 1 ? 1 : 0, r = kRand(3);
-    for (let i = 0; i < 260; i++) {
-      const x = M.x + (r() - 0.5) * M.r * 1.9, y = M.y + (r() - 0.5) * M.r * 1.9, s = 2 + r() * 4;
-      c.fillStyle = rust ? (r() < 0.8 ? kMix('#8e3b27', '#c0622e', r()) : '#3a3634') : kMix('#2f3133', '#6d7072', r());
-      c.beginPath(); c.arc(x, y, s, 0, Math.PI * 2); c.fill();
+    const ct = (OXS.cutA || 0) * OX_CUT_DUR, op = kEase(kClamp(ct / 0.35, 0, 1));
+    const rust = OX_RUST[Math.min(3, OXS.di)];
+    /* 指引線：從 B 袋的脫氧劑連到放大圓 */
+    c.globalAlpha = op;
+    c.strokeStyle = 'rgba(246,243,234,0.55)'; c.lineWidth = 2; c.setLineDash([6, 6]);
+    c.beginPath(); c.ellipse(pk.x, pk.y, 62, 46, 0.12, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(pk.x + 60, pk.y - 16); c.lineTo(M.x - M.r * 0.97, M.y + 24); c.stroke(); c.setLineDash([]);
+    c.globalAlpha = 1;
+    const R = M.r * (0.3 + 0.7 * op);
+    c.fillStyle = 'rgba(6,16,12,0.5)'; c.beginPath(); c.arc(M.x + 4, M.y + 6, R + 8, 0, Math.PI * 2); c.fill();
+    c.save(); c.beginPath(); c.arc(M.x, M.y, R, 0, Math.PI * 2); c.clip();
+    c.fillStyle = '#e4ddcb'; c.fillRect(M.x - M.r, M.y - M.r, M.r * 2, M.r * 2);
+    const s1 = kClamp((ct - 0.35) / 1.2, 0, 1), s2 = kClamp((ct - 1.55) / 0.85, 0, 1);
+    const PW = 176, PH = 130, ptop = M.y + 8 - PH / 2, cy = ptop + 18;
+    if (s2 < 1) {
+      /* 放大的小包（下半），被剪下來的上緣會飛走 */
+      c.save(); c.globalAlpha = 1 - s2; c.translate(0, s2 * 30);
+      oxPacket(c, M.x, M.y + 8, PW, PH, 0, 30, rust);
+      c.restore();
+      const cutX = M.x + PW / 2 - s1 * PW;
+      if (s1 > 0) {
+        c.save(); c.globalAlpha = 1 - s2;
+        c.strokeStyle = 'rgba(70,60,50,0.85)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(M.x + PW / 2, cy); for (let xx = M.x + PW / 2; xx >= Math.max(cutX, M.x - PW / 2); xx -= 5) c.lineTo(xx, cy + ((xx / 5) % 2 ? 0.8 : -0.8)); c.stroke();
+        c.restore();
+      }
+      if (s2 > 0) {   /* 剪下的長條往上飄走、開口露出黑色鐵粉 */
+        c.save(); c.globalAlpha = 1 - s2;
+        c.translate(M.x, cy - 11 - s2 * 60); c.rotate(-0.4 * s2);
+        c.fillStyle = '#f1ede2'; c.fillRect(-PW / 2, -11, PW, 22);
+        c.strokeStyle = 'rgba(150,140,120,0.7)'; c.strokeRect(-PW / 2, -11, PW, 22);
+        c.restore();
+      }
+      /* 剪刀：從右往左剪 */
+      const open = 0.5 + 0.5 * Math.sin(ct * 16);
+      const scx = s2 > 0 ? M.x - PW / 2 + 60 + s2 * 120 : M.x + PW / 2 + 76 - s1 * PW, scy = cy - s2 * 80;
+      c.save(); c.globalAlpha = 1 - s2;
+      oxScissors(c, scx, scy, 1, s1 > 0 && s1 < 1 ? open : 0.6, 0);
+      c.restore();
     }
+    if (s2 > 0) {
+      c.save(); c.translate(M.x, M.y); const z = 0.7 + 0.3 * kEase(s2); c.scale(z, z); c.translate(-M.x, -M.y);
+      oxPowder(c, M, rust, kEase(s2));
+      c.restore();
+    }
+    /* 鏡面反光 */
+    c.strokeStyle = 'rgba(255,255,255,0.3)'; c.lineWidth = 6; c.lineCap = 'round';
+    c.beginPath(); c.arc(M.x, M.y, R - 14, Math.PI * 1.08, Math.PI * 1.38); c.stroke(); c.lineCap = 'butt';
     c.restore();
-    c.strokeStyle = '#f6f3ea'; c.lineWidth = 4; c.beginPath(); c.arc(M.x, M.y, M.r, 0, Math.PI * 2); c.stroke();
-    kPlateRich(c, rust ? tr('紅褐色：鐵粉生鏽了', 'Red-brown: the iron rusted') : tr('灰黑色：還是鐵粉', 'Grey-black: still iron'), M.x, M.y + M.r + 34, 18, rust ? '#ffb070' : '#cfdad5', 'center');
+    /* 鏡框 */
+    const rg = c.createLinearGradient(M.x - R, M.y - R, M.x + R, M.y + R);
+    rg.addColorStop(0, '#fbfaf5'); rg.addColorStop(0.5, '#c9c4b6'); rg.addColorStop(1, '#8d897e');
+    c.strokeStyle = rg; c.lineWidth = 7; c.beginPath(); c.arc(M.x, M.y, R, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = 'rgba(6,16,12,0.35)'; c.lineWidth = 1.5; c.beginPath(); c.arc(M.x, M.y, R + 4, 0, Math.PI * 2); c.stroke();
+    if (s2 > 0.6) {
+      c.globalAlpha = (s2 - 0.6) / 0.4;
+      kPlateRich(c, rust >= 0.5 ? tr('紅褐色：鐵粉生鏽了', 'Red-brown: the iron rusted') : tr('灰黑色：還是鐵粉', 'Grey-black: still iron'), M.x, 444, 22, rust >= 0.5 ? '#ffb070' : '#cfdad5', 'center');
+      c.globalAlpha = 1;
+    }
     c.restore();
   }
 
@@ -3371,7 +3738,7 @@
   let OX_UI_KEY = '';
   function oxUI() {
     const nx = document.getElementById('ox-next'); if (!nx) return;
-    const busy = OXS.p < 1, idx = oxStepIdx(), status = oxStatus();
+    const busy = OXS.busy, idx = oxStepIdx(), status = oxStatus();
     const html = OX_STEPS.map((s, i) => `<li class="${i < idx ? 'done' : (i === idx ? 'now' : '')}"><span class="n">${i < idx ? '✓' : i + 1}</span><span>${tr(...s)}</span></li>`).join('');
     const key = [html, busy, OXS.di, OXS.guess, OXS.cut, currentLang, status].join('|');
     if (key === OX_UI_KEY) return;
@@ -3379,14 +3746,14 @@
     document.getElementById('ox-steps').innerHTML = html;
     ['puff', 'same', 'flat'].forEach(k => { const b = document.getElementById('ox-g-' + k); b.classList.toggle('active', OXS.guess === k); b.disabled = OXS.di > 0 || busy; });
     nx.disabled = busy || !OXS.guess || OXS.di >= 3;
-    nx.textContent = busy ? tr('⏳ 時間快轉中…', '⏳ Fast-forwarding…') : (OXS.di >= 3 ? tr('已經第 30 天了', 'Day 30 reached') : tr(`⏩ 快轉到第 ${OX_DAYS[OXS.di + 1]} 天`, `⏩ Skip to day ${OX_DAYS[OXS.di + 1]}`));
+    nx.textContent = OXS.p < 1 ? tr('⏳ 時間快轉中…', '⏳ Fast-forwarding…') : (OXS.di >= 3 ? tr('已經第 30 天了', 'Day 30 reached') : tr(`⏩ 快轉到第 ${OX_DAYS[OXS.di + 1]} 天`, `⏩ Skip to day ${OX_DAYS[OXS.di + 1]}`));
     document.getElementById('ox-cut').disabled = busy || OXS.cut || OXS.di < 1;
     document.getElementById('ox-status').innerHTML = status;
   }
   function oxRefresh() { OX_UI_KEY = ''; oxNote(); oxUI(); }
   function oxPointerSetup() {
     const cv = document.getElementById('oxyCanvas'); if (!cv) return;
-    const hit = p => OXS.di >= 1 && !OXS.cut && OXS.p >= 1 && (Math.hypot(p.x - OX.MAG.x, p.y - OX.MAG.y) < OX.MAG.r || kIn({ x: OX.Bx, y: 190, w: 100, h: 90 }, p.x, p.y));
+    const hit = p => OXS.di >= 1 && !OXS.cut && !OXS.busy && (Math.hypot(p.x - OX.MAG.x, p.y - OX.MAG.y) < OX.MAG.r || kIn({ x: OX.Bx - 32, y: 296, w: 110, h: 82 }, p.x, p.y));
     cv.addEventListener('pointerdown', e => { if (hit(kCanvasPt(cv, e, OX.W, OX.H))) oxCut(); });
     cv.addEventListener('pointermove', e => { cv.style.cursor = hit(kCanvasPt(cv, e, OX.W, OX.H)) ? 'pointer' : 'default'; });
   }
