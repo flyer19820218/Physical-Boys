@@ -2249,7 +2249,7 @@
   function shGo() {
     if (SHS.cur) return;
     if (SHS.p >= 1) { Object.assign(SHS, { p: 0, mist: [], gas: [] }); SH_UI_KEY = ''; shUI(); return; }
-    kQueue(SHS, [{ n: 'run', d: SHS.m === 'h2so4' ? 2.4 : 3.2, u: p => { SHS.p = p; }, e: () => { SHS.p = 1; SHS.seen[SHS.m] = true; } }], null, shUI);
+    kQueue(SHS, [{ n: 'run', d: SHS.m === 'h2so4' ? 2.4 : SHS.m === 'ch3cooh' ? 7 : 3.2, u: p => { SHS.p = p; }, e: () => { SHS.p = 1; SHS.seen[SHS.m] = true; } }], null, shUI);
   }
   function shBottle(c, x, base, w, h, glass, liq, lvl, cap, label) {
     const top = base - h;
@@ -2262,6 +2262,53 @@
     if (cap) { c.fillStyle = '#e9e3d4'; e_rr(c, x - w * 0.22, top - 40, w * 0.44, 22, 4); c.fill(); }
     if (label) { c.fillStyle = '#efe8d6'; e_rr(c, x - w * 0.36, base - h * 0.62, w * 0.72, 40, 4); c.fill(); kRich(c, label, x, base - h * 0.62 + 27, 18, '#23332e', 'center'); }
     c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x - w / 2 + 8, top + 12, 5, h - 30);
+  }
+  /* 冰醋酸凝固：從瓶底和瓶壁長出針狀結晶（像羽毛一樣分岔），凝固的部分變成白色不透明的固體，
+     凝固面一路往上推到液面；最後整瓶變成冰狀固體，表面有幾點閃光。標籤重畫在最上面。 */
+  function shFreeze(c, x, base, w, h, lvl, f, t) {
+    const L = x - w / 2 + 3, R = x + w / 2 - 3, bot = base - 3, surf = base - h * lvl;
+    const front = kLerp(bot, surf, kClamp(f * 1.15, 0, 1));          /* 凝固面（白色固體的上緣） */
+    c.save(); e_rr(c, L, base - h + 3, w - 6, h - 6, 8); c.clip();
+    c.beginPath(); c.rect(L - 2, surf, w, bot - surf + 4); c.clip();
+    /* 已經凝固的部分：白色不透明、帶一點冷藍；上緣是鋸齒狀的結晶面 */
+    const g = c.createLinearGradient(0, front, 0, bot);
+    g.addColorStop(0, 'rgba(236,246,255,0.78)'); g.addColorStop(1, 'rgba(206,226,242,0.92)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(L - 2, bot + 4);
+    for (let i = 0; i <= 26; i++) { const xx = L - 2 + (w + 4) * i / 26, jag = (i % 2 ? 7 : 0) + Math.sin(i * 2.3) * 3; c.lineTo(xx, Math.min(bot, front + jag * (front < surf + 2 ? 0.35 : 1))); }
+    c.lineTo(R + 2, bot + 4); c.closePath(); c.fill();
+    /* 針狀結晶：從瓶底與兩側瓶壁往液體裡長，主幹兩旁長出斜斜的小枝 */
+    const r = kRand(11);
+    c.lineCap = 'round';
+    for (let i = 0; i < 26; i++) {
+      const side = i % 3, delay = r() * 0.45, grow = kClamp((f - delay) / 0.5, 0, 1);
+      let ox, oy, ang;
+      if (side === 0) { ox = L + 6 + r() * (w - 18); oy = bot; ang = -Math.PI / 2 + (r() - 0.5) * 1.1; }
+      else if (side === 1) { ox = L; oy = bot - r() * (bot - surf); ang = -0.35 + (r() - 0.5) * 0.9; }
+      else { ox = R; oy = bot - r() * (bot - surf); ang = Math.PI + 0.35 + (r() - 0.5) * 0.9; }
+      const len = (34 + r() * 46) * grow; if (len < 2) continue;
+      const dx = Math.cos(ang), dy = Math.sin(ang), ex = ox + dx * len, ey = oy + dy * len;
+      c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 2.4;
+      c.beginPath(); c.moveTo(ox, oy); c.lineTo(ex, ey); c.stroke();
+      c.strokeStyle = 'rgba(225,245,255,0.8)'; c.lineWidth = 1.4;
+      for (let k = 1; k * 9 < len; k++) {
+        const bx = ox + dx * k * 9, by = oy + dy * k * 9, bl = Math.min(12, (len - k * 9) * 0.5);
+        [-0.9, 0.9].forEach(da => { c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + Math.cos(ang + da) * bl, by + Math.sin(ang + da) * bl); c.stroke(); });
+      }
+    }
+    c.restore();
+    /* 冷：瓶子外圍一圈淡藍冷光 */
+    c.save(); c.globalCompositeOperation = 'lighter'; kBlob(c, '#8fe9ff', x, base - h * 0.4, w * 0.9, 0.16 * f); c.restore();
+    /* 整瓶凝固後：表面幾點閃光 */
+    if (f > 0.85) {
+      const a = (f - 0.85) / 0.15, rr = kRand(23);
+      for (let i = 0; i < 6; i++) {
+        const sx = L + 10 + rr() * (w - 26), sy = surf + 8 + rr() * (bot - surf - 20), tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7), sz = (5 + rr() * 5) * tw * a;
+        c.strokeStyle = `rgba(255,255,255,${0.9 * tw * a})`; c.lineWidth = 1.6;
+        c.beginPath(); c.moveTo(sx - sz, sy); c.lineTo(sx + sz, sy); c.moveTo(sx, sy - sz); c.lineTo(sx, sy + sz); c.stroke();
+      }
+    }
+    /* 標籤重畫在最上面（不被結晶蓋住） */
+    c.fillStyle = '#efe8d6'; e_rr(c, x - w * 0.36, base - h * 0.62, w * 0.72, 40, 4); c.fill(); kRich(c, 'CH_3COOH', x, base - h * 0.62 + 27, 18, '#23332e', 'center');
   }
   function shStep(t, dt) {
     const k = dt * 60, m = SHS.m, p = SHS.p;
@@ -2317,9 +2364,11 @@
       if (p > 0.8) e_label(c, tr('一樣 100 mL，濃硫酸重將近兩倍：密度大（約 1.84 g/cm³）', 'Same 100 mL, nearly twice as heavy: very dense (about 1.84 g/cm³)'), 480, 60, '#ffe066', 19, 'center', true, 880);
       e_txt(c, tr('濃硫酸是無色、黏稠的油狀液體', 'Conc. sulfuric acid is a colorless, thick, oily liquid'), 480, B + 40, '#cfdad5', 17, 'center', 880);
     } else {
-      const T = kLerp(25, 10, kEase(p)), frozen = T < 16.6 ? kClamp((16.6 - T) / 4, 0, 1) : 0;
+      /* 先降溫到熔點 16.6°C → 凝固時溫度停在 16.6°C（放熱抵掉降溫）→ 全部凝固後才繼續降到 10°C */
+      const T = p < 0.35 ? kLerp(25, 16.6, kEase(p / 0.35)) : p < 0.85 ? 16.6 : kLerp(16.6, 10, kEase((p - 0.85) / 0.15)),
+            frozen = kClamp((p - 0.35) / 0.5, 0, 1);
       shBottle(c, 420, B, 130, 200, 'rgba(200,235,250,0.16)', 'rgba(220,235,245,0.25)', 0.7, true, 'CH_3COOH');
-      if (frozen > 0) { const r = kRand(4); c.save(); c.globalAlpha = frozen; for (let i = 0; i < 60; i++) { const x = 420 + (r() - 0.5) * 110, y = B - 6 - r() * 130; c.strokeStyle = 'rgba(240,250,255,0.85)'; c.lineWidth = 2; const a = r() * 3; c.beginPath(); c.moveTo(x - Math.cos(a) * 9, y - Math.sin(a) * 9); c.lineTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9); c.stroke(); } c.restore(); }
+      if (frozen > 0) shFreeze(c, 420, B, 130, 200, 0.7, frozen, t);
       /* 溫度計 */
       const tx = 640, t0 = 110, t1 = B - 30, fy = kLerp(t1, t0, (T - 0) / 40);
       c.fillStyle = 'rgba(230,245,255,0.18)'; e_rr(c, tx - 10, t0 - 10, 20, t1 - t0 + 30, 10); c.fill();
@@ -2327,7 +2376,8 @@
       [0, 10, 16.6, 20, 30, 40].forEach(v => { const y = kLerp(t1, t0, v / 40); c.strokeStyle = v === 16.6 ? '#8fe9ff' : 'rgba(246,243,234,0.6)'; c.lineWidth = v === 16.6 ? 3 : 1.5; c.beginPath(); c.moveTo(tx + 12, y); c.lineTo(tx + (v === 16.6 ? 40 : 22), y); c.stroke(); kRich(c, v + '°C', tx + 48, y + 6, 16, v === 16.6 ? '#8fe9ff' : '#cfdad5', 'left'); });
       e_label(c, `${T.toFixed(1)}°C`, tx, t0 - 26, '#ffe066', 22, 'center');
       e_label(c, tr('熔點 16.6°C', 'Melting pt. 16.6°C'), tx + 128, kLerp(t1, t0, 16.6 / 40) + 6, '#8fe9ff', 17, 'left', true, 180);
-      if (frozen > 0.5) e_label(c, tr('凝固成冰狀：冰醋酸', 'Freezes like ice: glacial acetic acid'), 420, 70, '#8fe9ff', 20, 'center', true, 500);
+      if (frozen > 0 && frozen < 1) e_label(c, tr('凝固中：溫度停在 16.6°C', 'Freezing: the temperature stays at 16.6°C'), 420, 70, '#8fe9ff', 20, 'center', true, 500);
+      else if (frozen >= 1) e_label(c, tr('凝固成冰狀：冰醋酸', 'Freezes like ice: glacial acetic acid'), 420, 70, '#8fe9ff', 20, 'center', true, 500);
       e_txt(c, tr('純醋酸（食用醋只含約 3~5%）', 'Pure acetic acid (vinegar is only about 3–5%)'), 420, B + 40, '#cfdad5', 17, 'center', 520);
     }
   }
@@ -2335,7 +2385,7 @@
     hcl: ['鹽酸有<b>揮發性</b>：濃鹽酸一打開，氯化氫就跑出來，遇到空氣中的水氣形成白色<b>酸霧</b>。所以要蓋緊、在通風處使用。', 'HCl is <b>volatile</b>: open concentrated HCl and hydrogen chloride escapes, forming white <b>acid mist</b> with moisture. Keep it capped and use ventilation.'],
     hno3: ['硝酸<b>照光會分解</b>，產生有毒的紅棕色二氧化氮，溶液也變黃；所以要裝在<b>深棕色瓶</b>裡，擋住光線。', 'Nitric acid <b>decomposes in light</b>, giving toxic red-brown NO₂ and turning yellow — so it is stored in <b>brown bottles</b> that block light.'],
     h2so4: ['同樣 100 mL，濃硫酸比水重將近兩倍——<b>密度大</b>。這也是稀釋時「水會浮在酸上面」的原因（第 4 分頁）。', 'Same 100 mL, nearly twice the mass — <b>very dense</b>. That is why water floats on it during wrong dilution (tab 4).'],
-    ch3cooh: ['純醋酸的熔點是 <b>16.6°C</b>，冬天低於這個溫度就凝固成冰狀，所以又叫<b>冰醋酸</b>。', 'Pure acetic acid melts at <b>16.6°C</b>; in winter it freezes like ice, hence <b>glacial acetic acid</b>.']
+    ch3cooh: ['純醋酸的熔點是 <b>16.6°C</b>，冬天低於這個溫度就凝固成冰狀，所以又叫<b>冰醋酸</b>。凝固時溫度會<b>停在 16.6°C</b>，等全部變成固體才繼續往下降。', 'Pure acetic acid melts at <b>16.6°C</b>; in winter it freezes like ice, hence <b>glacial acetic acid</b>. While it freezes the temperature <b>stays at 16.6°C</b>, and only drops again once it is all solid.']
   };
   let SH_UI_KEY = '';
   function shUI() {
