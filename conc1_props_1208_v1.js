@@ -199,7 +199,7 @@
     /* ═════════ 第 1 步：物理性質（四格） ═════════ */
     const CARDS = [
         { x: 20, y: 40, name: ['顏色、光澤', 'Color & luster'], obs: ['銀灰色，有金屬光澤', 'Silver-gray, metallic shine'], t0: 0.4 },
-        { x: 490, y: 40, name: ['硬度', 'Hardness'], obs: ['小鎚敲不凹，很硬', 'A small hammer cannot dent it'], t0: 3.0 },
+        { x: 490, y: 40, name: ['硬度', 'Hardness'], obs: ['小鎚不容易敲彎，很硬', 'A small hammer cannot easily bend it'], t0: 3.0 },
         { x: 20, y: 245, name: ['磁性', 'Magnetism'], obs: ['能被磁鐵吸引', 'Attracted by a magnet'], t0: 5.6 },
         { x: 490, y: 245, name: ['導電性', 'Conductivity'], obs: ['接上電池，燈泡會亮', 'In a circuit, the bulb lights up'], t0: 8.2 }
     ];
