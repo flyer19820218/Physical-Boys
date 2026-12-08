@@ -1020,12 +1020,19 @@
             });
         }
         if (sepLab.heatProgress > .52) {
-            const count = Math.floor((sepLab.heatProgress - .52) * 90);
-            for (let i = 0; i < count; i++) {
+            // 1208：晶體在原地慢慢長大（老師指出原本像掉下來）——每顆位置固定，
+            // 從皿邊（液層最薄、最先飽和）開始成核，再往中央；尺寸由小慢慢變大。
+            const N = 40, hp = sepLab.heatProgress;
+            for (let i = 0; i < N; i++) {
                 const angle = i * Math.PI * (3 - Math.sqrt(5));
-                const radius = 25 + Math.sqrt((i + .5) / Math.max(1, count)) * 90;
+                const rn = Math.sqrt((i + .5) / N);
+                const radius = 25 + rn * 90;
+                const start = .52 + (1 - rn) * .25 + sepRand(i, 244) * .04;
+                const grow = sepV3Clamp((hp - start) / .15, 0, 1);
+                if (grow <= 0) continue;
+                const ease = 1 - Math.pow(1 - grow, 2);
                 const basinFloorY = 192 + sepV3Clamp((radius - 84) / (132 - 84), 0, 1) * (225 - 192);
-                const crystalSize = 8 + sepRand(i, 243) * 2.5;
+                const crystalSize = (8 + sepRand(i, 243) * 2.5) * (.18 + .82 * ease);
                 sepV3QueueCrystalCube(Math.cos(angle) * radius, basinFloorY + 1, Math.sin(angle) * radius, crystalSize, -8 + UP);
             }
         }
