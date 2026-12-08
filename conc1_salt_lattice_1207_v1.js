@@ -458,6 +458,7 @@
         }
     })();
     const NI3 = lat3.length;            // 24 顆：Na⁺ 12、Cl⁻ 12
+    const LAT3_TOP = Math.min(...lat3.map(l => l.p.y - (l.type === 'Na' ? R_NA : R_CL) * K3 * l.p.f));   // 晶格最高點（約 320）
 
     // 每顆離子：溶液中的相對位置（u,v）與接上晶體的時刻（以析出量 c 計）
     lat3.forEach((l, n) => {
@@ -474,7 +475,10 @@
         e: n < 2 ? -1 : .02 + .97 * ((n - 2 + rand(n, 61) * .6) / (NW3 - 2)),
         u: rand(n, 62), v: rand(n, 63), ph: rand(n, 64) * Math.PI * 2, ang: rand(n, 65) * Math.PI * 2, z: (rand(n, 66) - .5) * 90
     }));
-    function surfY(w) { return FLOOR3 - 6 - (100 + 266 * Math.pow(w, .8)); }   // 液面高度：w=1 → 74；w=1/3 → 約 225；w→0 → 340
+    // 液面高度：w=1 → 74；w=1/3 → 約 213；w→0 → 312。
+    // evap2（老師：露出水面的鹽不會再長大）：晶格長在液體底部，最上層離子頂端約在 320，液面到水乾前都在它上方 →
+    // 每一顆離子接上晶體時，它的位置都還浸在液體裡；晶格由下往上長（排序見上方 rank）。
+    function surfY(w) { return FLOOR3 - 6 - (128 + 238 * Math.pow(w, .8)); }
 
     function step3(ctx, hp, time) {
         const E = ev();
@@ -555,6 +559,8 @@
         const inLat = lat3.filter(l => c >= l.cAt + SWIM * .95).length;
         if (c > 0) drawTextBlock(ctx, trx('晶體中的離子：' + inLat + '／' + NI3, 'Ions in crystal: ' + inLat + '/' + NI3), 150, 88, '#fde047', {pill: true, min: 22, base: 22, maxLines: 1});
     }
+    // 給檢查用：某進度時液面高度、晶格最高點、每顆離子的位置與接上的時刻
+    window.C1Lattice = { surfY: p => surfY(ev().water(p)), top: LAT3_TOP, ions: lat3.map(l => ({ type: l.type, j: l.j, y: l.p.y, r: (l.type === 'Na' ? R_NA : R_CL) * K3 * l.p.f, cAt: l.cAt, cDone: l.cAt + SWIM * .95 })) };
     function step3Title(hp) {
         const s = window.C1Evap ? window.C1Evap.stage(hp) : 1;
         return s === 1 ? trx('水變少，離子變濃', 'Less water; ions get crowded')

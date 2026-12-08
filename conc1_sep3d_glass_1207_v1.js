@@ -972,26 +972,66 @@
         return { y, r };
     }
     const yOnBasin = r => { if (r <= 84) return 192; let lo = 192, hi = 225; for (let n = 0; n < 18; n++) { const m = (lo + hi) / 2; if (BASIN_R(m) < r) lo = m; else hi = m; } return (lo + hi) / 2; };
-    // 晶體：每顆在「它成核那一刻的水線（或皿底邊緣）」原地成核，之後只長大、不移動。
-    // 成核順序 n（以析出量 c 計）：前 5 顆在 c 0～0.07 零星出現，其餘陸續到 c≈0.85；先成核的長得較大。
+    // 晶體（1208 evap2；老師指正「水往下之後，脫離水面的食鹽不會再變大」）：
+    // 晶體要泡在溶液裡、碰得到溶液中的離子才會長大；水面退到它下方（水面半徑小於它所在的半徑）後就停住、保持當時大小。
+    //   ① 水線上的小鹽粒（rim 16 顆）：在當時水線正下方成核，水一退就露出 → 皿壁上留下一圈小鹽粒
+    //   ② 皿底（floor 42 顆，一顆在正中央）：一直泡在水裡，到最後一灘水退到它旁邊才露出 → 皿底一堆大小不一的大晶體
+    // 守恆：任何時刻全部晶體體積和 = c × VMAX（c＝析出量＝1−剩餘水量÷飽和時水量），新析出的量只分給「已成核且仍浸在水中」的晶體。
     const CRYSTALS = (() => {
-        const list = [], N = 58;
-        for (let i = 0; i < N; i++) {
-            const n = i < 5 ? i * .016 + sepRand(i, 271) * .01 : .07 + (i - 5) / (N - 6) * .78 + (sepRand(i, 272) - .5) * .03;
-            const wAt = EV.SAT_W * (1 - clamp(n, 0, 1));
-            const wl = levelFor(wAt);
-            // 大多在當時的水線（最先變濃、最先飽和）；一部分在皿底邊緣、一部分在水底的皿面上（都在水裡，不浮在水面）
-            const floorEdge = i % 4 === 1 && wl.r > 84;
-            const onFloor = i % 3 === 2 && i >= 5;
-            const r = floorEdge ? 76 + sepRand(i, 273) * 7
-                : onFloor ? Math.sqrt(sepRand(i, 277)) * Math.min(wl.r - 8, 74)
-                : Math.max(4, wl.r - 3 - sepRand(i, 274) * 9);
-            const ang = i * Math.PI * (3 - Math.sqrt(5)) + sepRand(i, 275) * .6;
-            list.push({ n: clamp(n, 0, .9), x: Math.cos(ang) * r, z: Math.sin(ang) * r, y: yOnBasin(r), s: 6.2 + 3 * (1 - n) + sepRand(i, 276) * 1.6 });
+        const list = [], GA = Math.PI * (3 - Math.sqrt(5));
+        const lvlC = c => levelFor(EV.SAT_W * (1 - clamp(c, 0, 1)));
+        // ① 水線上的小鹽粒 16 顆：在成核那一刻的水線正下方（剛好浸在溶液裡）成核，水一退就露出、停止長大
+        for (let i = 0; i < 16; i++) {
+            const n = i < 3 ? i * .02 : .06 + (i - 3) / 12 * .66 + (sepRand(i, 271) - .5) * .03;
+            const r = lvlC(n).r - .5 - sepRand(i, 274) * 1.3;
+            const ang = i * GA * 3.1 + sepRand(i, 275) * .5;
+            list.push({ kind: 'rim', n, r, ang, k: .6 + 6 * n });
         }
+        // ② 皿底 42 顆（一顆在正中央）：一直泡在水裡，水退到它旁邊才露出；彼此保持距離避免重疊
+        const floor = [];
+        for (let tries = 0; floor.length < 42 && tries < 6000; tries++) {
+            const j = floor.length;
+            const r = j === 0 ? 0 : 6 + Math.sqrt(sepRand(tries, 277)) * 72, ang = sepRand(tries, 278) * Math.PI * 2;
+            const x = Math.cos(ang) * r, z = Math.sin(ang) * r;
+            // 間距：外圈（後成核、較小）12，內圈 15.5 → 最後每顆都不會和鄰居重疊
+            if (floor.some(f => Math.hypot(f.x - x, f.z - z) < (r > 60 || f.r > 60 ? 12 : 15.5))) continue;
+            floor.push({ x, z, r, ang });
+        }
+        floor.forEach((f, j) => {
+            const n = j < 6 ? j * .006 : clamp(.03 + (j - 6) / 35 * .72 + (sepRand(j, 279) - .5) * .05, .03, .8);
+            list.push({ kind: 'floor', n, r: f.r, ang: f.ang, k: 1 });
+        });
+        list.forEach((cr, i) => {
+            cr.x = Math.cos(cr.ang) * cr.r; cr.z = Math.sin(cr.ang) * cr.r; cr.y = yOnBasin(cr.r);
+            // 露出水面的時刻（以析出量 c 計）：水面半徑退到比晶體所在半徑還小
+            let lo = cr.n, hi = 1;
+            if (lvlC(lo).r < cr.r) cr.cExp = lo; else { for (let t = 0; t < 40; t++) { const m = (lo + hi) / 2; if (lvlC(m).r < cr.r) hi = m; else lo = m; } cr.cExp = hi; }
+        });
+        // 數值模擬：c 每增加 dc，析出量 dc×VMAX 由「已成核、仍浸在水中」的晶體依表面積分攤；露出水面的晶體不再分到
+        const VMAX = 34000, STEPS = 8000, REC = 800;
+        const v = list.map(() => 0);
+        list.forEach(cr => { cr.vt = new Float32Array(REC + 1); });
+        for (let s = 1; s <= STEPS; s++) {
+            const c = (s - .5) / STEPS;
+            let sw = 0; const wts = list.map((cr, i) => { const a = c >= cr.n && c < cr.cExp ? cr.k * Math.pow(v[i] + 8, 2 / 3) : 0; sw += a; return a; });
+            if (sw > 0) list.forEach((cr, i) => { v[i] += VMAX / STEPS * wts[i] / sw; });
+            if (s % (STEPS / REC) === 0) list.forEach((cr, i) => { cr.vt[s / (STEPS / REC)] = v[i]; });
+        }
+        list.VMAX = VMAX; list.REC = REC;
         return list;
     })();
     EV.levelFor = levelFor;
+    // 某析出量 c 時每顆晶體的狀態（體積表線性內插；露出後的表值固定不變）
+    function crystalsAt(c) {
+        const R = CRYSTALS.REC, u = clamp(c, 0, 1) * R, k = Math.min(R - 1, Math.floor(u)), f = u - k;
+        return CRYSTALS.map(cr => {
+            const vol = c >= cr.cExp ? cr.vt[R] : cr.vt[k] + (cr.vt[k + 1] - cr.vt[k]) * f;   // 露出後＝露出那一刻的體積（之後不再分到析出量）
+            return { kind: cr.kind, x: cr.x, y: cr.y, z: cr.z, r: cr.r, n: cr.n, cExp: cr.cExp, vol, size: Math.cbrt(vol), submerged: c >= cr.n && c < cr.cExp };
+        });
+    }
+    EV.crystalsAt = c => crystalsAt(c);
+    EV.crystalsAtP = p => crystalsAt(EV.crystal(p));
+    EV.VMAX = CRYSTALS.VMAX;
 
     setGlobal('sepV3BuildStep3', function () {
         sepV3BuildBench();
@@ -1096,14 +1136,10 @@
                 ctx.restore();
             });
         }
-        // 晶體：飽和（c>0）之前一顆都沒有；之後每顆在自己的成核點原地長大（體積 ∝ 已長的比例，邊長取立方根）
-        if (cAmt > 0) CRYSTALS.forEach(cr => {
-            const f = clamp((cAmt - cr.n) / (1 - cr.n), 0, 1);
-            if (f <= 0) return;
-            const size = cr.s * Math.cbrt(f);
-            if (size < 1.6) return;
-            const under = water > 0.0015 && cr.y + size * 0.5 < Math.max(lvl.y, 192.6);
-            sepV3QueueCrystalCube(cr.x, cr.y + 0.6, cr.z, size, -8 + UP, under ? 0.8 : 1);
+        // 晶體：飽和（c>0）之前一顆都沒有；之後每顆在自己的成核點原地長大（邊長＝體積的立方根），露出水面後大小凍結
+        if (cAmt > 0) crystalsAt(cAmt).forEach(cr => {
+            if (cr.size < 1.6) return;
+            sepV3QueueCrystalCube(cr.x, cr.y + 0.6, cr.z, cr.size, -8 + UP, cr.submerged && water > 0.0015 ? 0.8 : 1);
         });
         if (sepLab.heating || residual) {
             // 水氣（白霧）：加熱時 14 團；停火後靠餘熱只剩少量、愈來愈淡
