@@ -31,7 +31,7 @@
         steps: [
           { zh: '原理：雙氧水加二氧化錳（催化劑）會很快分解出氧氣', en: 'Principle: hydrogen peroxide with MnO₂ (a catalyst) quickly releases oxygen', wait: 5, scroll: '.concept-box' },
           ...O2S.map((s, i) => ({ zh: `步驟 ${i + 1}：${s}`, en: `Step ${i + 1}: ${O2E[i]}`, act: o2(i + 1), wait: 3.5, until: i === 5 ? ok(() => gasCollectionProgress.O2 >= 1) : undefined, scroll: '#o2ApparatusCanvas' })),
-          { zh: '氧氣不易溶於水，所以用排水集氣法收集', en: 'Oxygen is not very soluble, so it is collected over water', wait: 4, scroll: '#o2ApparatusCanvas' }
+          { zh: '氧氣不易溶於水，所以用排水集氣法收集；收滿後在水中蓋上玻璃片，取出正放', en: 'Oxygen is not very soluble, so it is collected over water; when the jar is full, cover it under water and keep it upright', wait: 4, scroll: '#o2ApparatusCanvas' }
         ]
       },
       tab3: {
