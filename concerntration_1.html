@@ -1222,33 +1222,30 @@
             ctx.beginPath(); ctx.moveTo(220, 40); ctx.lineTo(220, 240); ctx.lineTo(530, 240); ctx.lineTo(530, 40); ctx.stroke();
 
             if(currentState === 'solid') {
-                const hexCenters = [[310, 145], [440, 145]];
-                ctx.strokeStyle = 'rgba(241, 245, 249, 0.6)'; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
-                
-                hexCenters.forEach(center => {
-                    ctx.beginPath();
-                    for(let i=0; i<6; i++) {
-                        let angle = (i * 60) * Math.PI / 180;
-                        let x = center[0] + 55 * Math.cos(angle);
-                        let y = center[1] + 55 * Math.sin(angle);
-                        if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-                    }
-                    ctx.closePath(); ctx.stroke();
-
-                    for(let i=0; i<6; i++) {
-                        let angle = (i * 60) * Math.PI / 180;
-                        // 晶格微震動
-                        let x = center[0] + 55 * Math.cos(angle) + (Math.random()*3 - 1.5);
-                        let y = center[1] + 55 * Math.sin(angle) + (Math.random()*3 - 1.5);
-                        ctx.fillStyle = '#38bdf8';
-                        ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI*2); ctx.fill();
-                        ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 2; ctx.stroke();
-                    }
-                });
+                // 1208：冰的蜂巢晶格——六角形共用頂點與邊、一格接一格連下去（老師指出原本兩組擠在一起）
+                const R = 38, H = Math.sqrt(3) * R, cx0 = 368, cy0 = 142;
+                const hexes = [], verts = new Map(), edges = new Map();
+                for (let c = -3; c <= 3; c++) for (let r = -2; r <= 2; r++) {
+                    const hx = cx0 + c * 1.5 * R, hy = cy0 + r * H + (Math.abs(c) % 2 ? H / 2 : 0);
+                    const pts = [];
+                    for (let i = 0; i < 6; i++) { const an = i * Math.PI / 3; pts.push([hx + R * Math.cos(an), hy + R * Math.sin(an)]); }
+                    if (pts.some(([x, y]) => x < 234 || x > 494 || y < 50 || y > 232)) continue;
+                    hexes.push([hx, hy]);
+                    const keys = pts.map(([x, y]) => { const k = Math.round(x) + ',' + Math.round(y); if (!verts.has(k)) verts.set(k, [x, y]); return k; });
+                    keys.forEach((k, i) => { const k2 = keys[(i + 1) % 6]; const ek = k < k2 ? k + '|' + k2 : k2 + '|' + k; edges.set(ek, [k, k2]); });
+                }
+                ctx.fillStyle = 'rgba(253, 224, 71, 0.13)';
+                hexes.forEach(([hx, hy]) => { ctx.beginPath(); ctx.arc(hx, hy, R * 0.42, 0, Math.PI * 2); ctx.fill(); });
+                const jit = new Map();
+                verts.forEach((v, k) => jit.set(k, [v[0] + (Math.random() * 3 - 1.5), v[1] + (Math.random() * 3 - 1.5)]));
+                ctx.strokeStyle = 'rgba(241, 245, 249, 0.6)'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 5]);
+                edges.forEach(([k1, k2]) => { const p1 = jit.get(k1), p2 = jit.get(k2); ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke(); });
                 ctx.setLineDash([]);
-                ctx.fillStyle = 'rgba(253, 224, 71, 0.2)';
-                ctx.beginPath(); ctx.arc(310, 145, 30, 0, Math.PI*2); ctx.fill();
-                ctx.beginPath(); ctx.arc(440, 145, 30, 0, Math.PI*2); ctx.fill();
+                jit.forEach(([x, y]) => {
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath(); ctx.arc(x, y, 8.5, 0, Math.PI * 2); ctx.fill();
+                    ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = 2; ctx.stroke();
+                });
 
                 ctx.fillStyle = '#fde047'; ctx.font = 'bold 22px "Noto Sans TC", sans-serif';
                 ctx.fillText(tr("❄️ 固態 (冰) ｜ 規則晶格結構，原地微幅震動", "❄️ Solid (Ice) | Fixed Lattice, Vibrating in Place"), 110, 30);
