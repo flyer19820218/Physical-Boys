@@ -2,7 +2,7 @@
    conc2_vol_1208_v1.js ｜ concerntration_2 tab3「體積百分濃度」步驟動畫（cvs-vol，960×540）
    依賴：work_5_kit_1103_v1.js（W5）、chem3_common_1203_v1.js（C3）、assets/chem_glass25d_1207_v1.js（ChemGlass.cylGrad／shadow）、
          assets/chem_pour_rod_1207_v1.js（ChemPour）。本檔不改共用庫；量筒（2.5D、mL 刻度、水平液面＋微弱凹液面）、
-         啤酒瓶剖面、色條、分式卡、放大鏡裡的水分子與酒精分子寫在檔內。
+         啤酒瓶剖面、色條、分式卡、放大鏡裡的水分子與酒精分子寫在檔內（球棍模型用 organics_2_common 的 O2.mol）。
    與第 1、2 支（conc2_sat／conc2_wt）同款：實驗桌、沿玻璃棒倒液（ChemPour）、粉紅＝溶質（酒精）、青＝溶劑（水）、
    綠＝溶液總量、黃＝結果；右下兩條色條（同一比例尺）、右上分式卡；「示意」小字。
    版面：
@@ -27,7 +27,7 @@
    ================================================================== */
 (function () {
   'use strict';
-  if (typeof W5 === 'undefined' || typeof C3 === 'undefined' || typeof ChemGlass === 'undefined' || typeof ChemPour === 'undefined') return;
+  if (typeof W5 === 'undefined' || typeof C3 === 'undefined' || typeof ChemGlass === 'undefined' || typeof ChemPour === 'undefined' || typeof O2 === 'undefined') return;
   const ease = W5.ease, lerp = W5.lerp, clamp01 = W5.clamp01, seg = W5.seg, hash = W5.hash, TAU = Math.PI * 2;
   const L = C3.L, T = C3.T, P = C3.P;
   const E = (u, a, b) => ease(seg(u, a, b));
@@ -304,45 +304,44 @@
   }
 
   /* ══════════════ 放大鏡：水分子與酒精分子 ══════════════ */
+  /* 用有機化學課共用的球棍模型（O2.mol，原子色全站一致：C 深灰藍、H 米白、O 珊瑚紅）；
+     本課「溶質＝粉紅、溶劑＝青」的語意改由分子底下的淡色光暈表示。 */
+  const MS = 8.5, MK = 0.28;                       /* 分子 scale／atomScale（兩種分子同一比例） */
+  const A_OFF = 0.17 * MS;                        /* C2H5OH 外框中心偏左，畫的時候補回來 */
+  function halo(c, x, y, rx, ry, ang, rgb, a, k) {
+    c.save(); c.globalAlpha *= Math.min(1, a); c.translate(x, y); c.rotate(ang); c.scale(1, ry / rx);
+    const g = c.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx);
+    g.addColorStop(0, 'rgba(' + rgb + ',' + (0.6 * k) + ')'); g.addColorStop(0.7, 'rgba(' + rgb + ',' + (0.34 * k) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, TAU); c.fill(); c.restore();
+  }
+  function waterHalo(c, x, y, ang, a) { if (a > 0.02) halo(c, x, y + 1, 15, 14, ang, '77,210,255', a, 1); }
+  function alcoholHalo(c, x, y, ang, a) { if (a > 0.02) halo(c, x, y, 27, 16, ang, '244,114,182', a, 1.45); }
   function water(c, x, y, ang, a) {
     if (a <= 0.02) return;
-    c.save(); c.globalAlpha *= Math.min(1, a);
-    const d = 7.4;
-    [-0.91, 0.91].forEach(da => C3.atom(c, x + Math.cos(ang + da) * d, y + Math.sin(ang + da) * d, 'H', 4.2, { col: '#c9f1ff', rim: '#2a6c80' }));
-    C3.atom(c, x, y, 'O', 7, { col: TEAL, rim: '#145066' });
-    c.restore();
+    O2.mol(c, O2.MOL.H2O, x, y, { scale: MS, atomScale: MK, label: false, rot: ang, a });
   }
-  function alcohol(c, x, y, ang, a) {           /* 長形粉紅小分子（示意） */
+  function alcohol(c, x, y, ang, a) {            /* 乙醇 C2H5OH 球棍（整顆一起平移、旋轉） */
     if (a <= 0.02) return;
-    c.save(); c.globalAlpha *= Math.min(1, a); c.translate(x, y); c.rotate(ang);
-    const g = c.createLinearGradient(0, -8, 0, 8);
-    g.addColorStop(0, '#ffd1e8'); g.addColorStop(0.45, PINK); g.addColorStop(1, '#9d3a70');
-    c.fillStyle = g; W5.rr(c, -16, -7.5, 32, 15, 7.5); c.fill();
-    c.strokeStyle = '#ffe0f0'; c.lineWidth = 1.4; c.stroke();
-    c.fillStyle = '#ffd1e8'; c.beginPath(); c.arc(13, -5.5, 4, 0, TAU); c.fill();
-    c.strokeStyle = 'rgba(120,30,80,0.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-5, -6); c.lineTo(-5, 6); c.moveTo(5, -6); c.lineTo(5, 6); c.stroke();
-    c.restore();
+    O2.mol(c, O2.MOL.C2H5OH, x + A_OFF * Math.cos(ang), y + A_OFF * Math.sin(ang), { scale: MS, atomScale: MK, label: false, rot: ang, a });
   }
   let MOL = null;
   function molLayout() {
     if (MOL) return MOL;
-    const bot = 104, ROWS = 8, W_ = [], A_ = [], W2 = [], A2 = [];
-    /* 混合前：左半水（每列 4 個）、右半酒精（每列 3 個），列距 24 */
-    for (let r = 0; r < ROWS; r++) {
-      for (let j = 0; j < 4; j++) W_.push({ x: -100 + j * 25 + (r % 2) * 8, y: bot - r * 24 });
-      for (let j = 0; j < 3; j++) A_.push({ x: 26 + j * 34 + (r % 2) * 8, y: bot - r * 24 });
+    const bot = 76, W_ = [], A_ = [], W2 = [], A2 = [];
+    /* 混合前：左半水 13 個（3-2-3-2-3 五列，列距 33.75）、右半酒精 12 個（每列 2 個 × 6 列，列距 27）；兩堆頂面同高 */
+    for (let r = 0; r < 5; r++) {
+      const xs = r % 2 ? [-66, -42] : [-78, -54, -30];
+      xs.forEach(x => W_.push({ x, y: bot - r * 33.75 }));
     }
-    /* 混合後：每列 水 酒 水 酒 水 酒 水 交錯，列距縮成 22（小分子鑽進大分子的空隙）→ 頂面略降 */
-    for (let r = 0; r < ROWS; r++) {
-      let xx = -104 + (r % 2) * 10;
-      ['W', 'A', 'W', 'A', 'W', 'A', 'W'].forEach(k => {
-        if (k === 'W') { W2.push({ x: xx + 11, y: bot - r * 22 }); xx += 22; }
-        else { A2.push({ x: xx + 17, y: bot - r * 22 }); xx += 34; }
-      });
+    for (let r = 0; r < 6; r++) [20, 67].forEach(x => A_.push({ x, y: bot - r * 27 }));
+    /* 混合後：5 列，水 酒 水 酒 水／酒 水 酒 水 酒 交錯成棋盤，水分子鑽進酒精分子的空隙，列距 28 → 頂面下降 */
+    const COLS = [-72, -36, 0, 36, 72];
+    for (let r = 0; r < 5; r++) {
+      COLS.forEach((x, j) => ((j + r) % 2 ? A2 : W2).push({ x, y: bot - r * 28 }));
     }
     const byY = (p, q) => q.y - p.y || p.x - q.x;
     W_.sort(byY); A_.sort(byY); W2.sort(byY); A2.sort(byY);
-    MOL = { W_, A_, W2, A2, top0: bot - (ROWS - 1) * 24 - 14, top1: bot - (ROWS - 1) * 22 - 14 };
+    MOL = { W_, A_, W2, A2, top0: bot - 135 - 15, top1: bot - 4 * 28 - 15 };
     return MOL;
   }
   function micro(c, S, t) {
@@ -355,15 +354,20 @@
       cc.beginPath(); cc.moveTo(cx - LP.r, cy + M.top0); cc.lineTo(cx + LP.r, cy + M.top0); cc.stroke(); cc.restore();
       cc.strokeStyle = 'rgba(235,250,255,0.6)'; cc.lineWidth = 1.6; const ty = cy + lerp(M.top0, M.top1, m);
       cc.beginPath(); cc.moveTo(cx - LP.r, ty); cc.lineTo(cx + LP.r, ty); cc.stroke();
-      if (m < 0.98) { cc.save(); cc.setLineDash([4, 6]); cc.strokeStyle = 'rgba(246,243,234,' + (0.4 * (1 - m)) + ')'; cc.lineWidth = 1.5; cc.beginPath(); cc.moveTo(cx, cy + M.top0); cc.lineTo(cx, cy + LP.r); cc.stroke(); cc.restore(); }
-      M.W_.forEach((p, i) => {
-        const q = M.W2[i], j = C3.jig(i + 3, t, 1.4), e = ease(clamp01(m * 1.25 - hash(i * 1.7) * 0.25));
-        water(cc, cx + lerp(p.x, q.x, e) + j.x, cy + lerp(p.y, q.y, e) + j.y, -Math.PI / 2 + (hash(i * 4.1) - 0.5) * 1.6 + 0.3 * Math.sin(t + i), 1);
+      if (m < 0.98) { cc.save(); cc.setLineDash([4, 6]); cc.strokeStyle = 'rgba(246,243,234,' + (0.4 * (1 - m)) + ')'; cc.lineWidth = 1.5; cc.beginPath(); cc.moveTo(cx - 10, cy + M.top0); cc.lineTo(cx - 10, cy + LP.r); cc.stroke(); cc.restore(); }
+      /* 先算位置，再「光暈一層、分子一層」，光暈不蓋到鄰近分子 */
+      const ws = M.W_.map((p, i) => {
+        const q = M.W2[i], j = C3.jig(i + 3, t, 1.2), e = ease(clamp01(m * 1.25 - hash(i * 1.7) * 0.25));
+        return { x: cx + lerp(p.x, q.x, e) + j.x, y: cy + lerp(p.y, q.y, e) + j.y, r: (hash(i * 4.1) - 0.5) * 0.6 + 0.15 * Math.sin(t + i) };
       });
-      M.A_.forEach((p, i) => {
-        const q = M.A2[i], j = C3.jig(i + 70, t, 1.4), e = ease(clamp01(m * 1.25 - hash(i * 2.3 + 5) * 0.25));
-        alcohol(cc, cx + lerp(p.x, q.x, e) + j.x, cy + lerp(p.y, q.y, e) + j.y, (hash(i * 5.7) - 0.5) * 0.5 + 0.1 * Math.sin(t * 0.8 + i), 1);
+      const as = M.A_.map((p, i) => {
+        const q = M.A2[i], j = C3.jig(i + 70, t, 1.2), e = ease(clamp01(m * 1.25 - hash(i * 2.3 + 5) * 0.25));
+        return { x: cx + lerp(p.x, q.x, e) + j.x, y: cy + lerp(p.y, q.y, e) + j.y, r: (hash(i * 5.7) - 0.5) * 0.12 + 0.05 * Math.sin(t * 0.8 + i) };
       });
+      ws.forEach(o => waterHalo(cc, o.x, o.y, o.r, 1));
+      as.forEach(o => alcoholHalo(cc, o.x, o.y, o.r, 1));
+      ws.forEach(o => water(cc, o.x, o.y, o.r, 1));
+      as.forEach(o => alcohol(cc, o.x, o.y, o.r, 1));
     }, { from: [C100.x + 8, C100.y(75)], handle: false });
     /* 頂面下降的小箭頭（鏡外右側） */
     const da = a * E(S.u, 9.0, 9.5);
@@ -371,6 +375,20 @@
       const ax = cx + LP.r + 22;
       C3.withA(c, da, () => W5.arrow(c, ax, cy + M.top0, ax, cy + M.top1, YEL, 3, 9));
     }
+  }
+  /* 圖例：放大鏡下方一列，依文字實際寬度置中（字級 18） */
+  function legend(c, a) {
+    if (a <= 0.02) return;
+    const tw = L('水分子 H₂O', 'Water molecule H₂O'), ta = L('酒精分子 C₂H₅OH', 'Alcohol molecule C₂H₅OH');
+    c.save(); c.font = W5.font(18, false);
+    const ww = c.measureText(tw).width, wa = c.measureText(ta).width; c.restore();
+    const GAP = 30, wTot = 28 + 8 + ww + GAP + 50 + 8 + wa;
+    let x = Math.min(950 - wTot, Math.max(360, LP.x - wTot / 2));
+    const y = 400;
+    waterHalo(c, x + 14, y, 0, a); water(c, x + 14, y, 0, a); x += 28 + 8;
+    T(c, a, tw, x, y, TEAL, 18, 'left'); x += ww + GAP;
+    alcoholHalo(c, x + 25, y, 0, a); alcohol(c, x + 25, y, 0, a); x += 50 + 8;
+    T(c, a, ta, x, y, PINK, 18, 'left');
   }
 
   /* ══════════════ 文字小工具（同 conc2_wt） ══════════════ */
@@ -595,10 +613,7 @@
       /* 圖例與說明 */
       const lg = S.loupe;
       if (lg > 0.02) {
-        water(c, 640, 400, -Math.PI / 2, lg);
-        T(c, lg, L('水分子', 'Water'), 654, 400, TEAL, 18, 'left', false, 110);
-        alcohol(c, 790, 400, 0, lg);
-        T(c, lg, L('酒精分子', 'Alcohol'), 812, 400, PINK, 18, 'left', false, 120);
+        legend(c, lg);
       }
       multi(c, E(u, 9.4, 10.0), [[L('分子鑽進彼此空隙', 'Molecules fill the gaps'), WHITE], [L(' → 總體積略小', ' → less volume'), CORAL]], LP.x, 438, 22, 390);
       C3.caption(c, E(u, 10.2, 10.8), L('國中題目若沒特別說明，體積直接相加', 'In school problems, unless told otherwise, just add the volumes'), YEL, 504);
