@@ -919,6 +919,80 @@
         return { dMin, dMax, sc, thF };
     }
 
+    /* ───────── 步驟三：蒸發結晶的時間軸（1208 重做；巨觀與微觀共用同一個 heatProgress） ─────────
+       老師指正：水要連續慢慢變少，飽和後晶體才在水最少的地方零星成核、一點一點長大；不能水還很多就撒滿晶體。
+       heatProgress p（0～1）：
+         加熱中      p 每秒 +1/28（約 23.5 秒到 p=0.84「水剩一點點」）
+         停火後      p ≥ SAFE 時靠餘熱每秒 +0.024，再約 6.5 秒蒸乾（p=1）
+         未停火      p ≥ WARN 時過熱警示並自動熄火（餘熱照樣蒸乾，晶體留在皿內）
+       水量 w = 1 − p/0.985（與 p 成正比連續下降）
+       飽和：w ≤ 1/3（p ≈ 0.66，約第 19 秒）；之前一顆晶體都沒有
+       析出的晶體量 c = 1 − w/(1/3)：溶在剩餘水中的鹽 ∝ 水量，其餘析出 → 水乾時 c = 1（＝原本溶進去的鹽全部） */
+    const EV = {
+        HEAT_RATE: 1 / 28, RESID_RATE: .024, SAFE: .80, WARN: .92, DRY_P: .985, SAT_W: 1 / 3,
+        water(p) { return clamp(1 - p / EV.DRY_P, 0, 1); },
+        crystal(p) { const w = EV.water(p); return w >= EV.SAT_W ? 0 : clamp(1 - w / EV.SAT_W, 0, 1); },
+        // 1 水變少、變濃　2 剛飽和、開始成核　3 晶體長大　4 水乾了
+        stage(p) { const w = EV.water(p), c = EV.crystal(p); return w <= 0 ? 4 : c <= 0 ? 1 : c < .25 ? 2 : 3; },
+        last: null,
+        tick() {
+            const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+            const dt = EV.last == null ? .016 : clamp((now - EV.last) / 1000, 0, .1);
+            EV.last = now;
+            const centered = Math.hypot(sepLab.lampX, sepLab.lampZ) < 62;
+            if (sepLab.heating && centered) {
+                sepLab.heatProgress = Math.min(1, sepLab.heatProgress + dt * EV.HEAT_RATE);
+                if (sepLab.heatProgress >= EV.WARN) { sepLab.warning = true; sepLab.heating = false; }
+            } else if (!sepLab.heating && sepLab.heatProgress >= EV.SAFE && sepLab.heatProgress < 1) {
+                sepLab.heatProgress = Math.min(1, sepLab.heatProgress + dt * EV.RESID_RATE);   // 餘熱
+            }
+        }
+    };
+    window.C1Evap = EV;
+
+    // 瓷皿內面：口徑 r(y)（同 queueDish 的外形），皿底中央略凹 6（讓最後一灘水往中央縮小）
+    const BASIN_R = y => { const t = clamp((y - 192) / 33, 0, 1); return 84 + 48 * (0.35 * t + 0.65 * (1 - (1 - t) * (1 - t))); };
+    const FLOOR_DEPTH = 6, FILL_Y = 218;
+    const basinVol = (() => {
+        const tab = [];   // [y, V]
+        let v = 0, y0 = 192 - FLOOR_DEPTH;
+        for (let y = y0; y <= 192.0001; y += .25) { const rs2 = 84 * 84 * (y - y0) / FLOOR_DEPTH; tab.push([y, Math.PI * rs2 * (y - y0) / 2]); }
+        v = tab[tab.length - 1][1];
+        for (let y = 192.25; y <= 225.0001; y += .25) { const r = BASIN_R(y - .125); v += Math.PI * r * r * .25; tab.push([y, v]); }
+        return tab;
+    })();
+    const V0 = (() => { for (const e of basinVol) if (e[0] >= FILL_Y) return e[1]; return basinVol[basinVol.length - 1][1]; })();
+    function levelFor(w) {   // 剩 w 的水 → 水面高度與水面半徑
+        const target = w * V0;
+        let k = 0;
+        while (k < basinVol.length - 1 && basinVol[k + 1][1] < target) k++;
+        const a = basinVol[k], b = basinVol[Math.min(k + 1, basinVol.length - 1)];
+        const y = b[1] > a[1] ? a[0] + (b[0] - a[0]) * (target - a[1]) / (b[1] - a[1]) : a[0];
+        const r = y >= 192 ? BASIN_R(y) : 84 * Math.sqrt(Math.max(0, (y - 192 + FLOOR_DEPTH) / FLOOR_DEPTH));
+        return { y, r };
+    }
+    const yOnBasin = r => { if (r <= 84) return 192; let lo = 192, hi = 225; for (let n = 0; n < 18; n++) { const m = (lo + hi) / 2; if (BASIN_R(m) < r) lo = m; else hi = m; } return (lo + hi) / 2; };
+    // 晶體：每顆在「它成核那一刻的水線（或皿底邊緣）」原地成核，之後只長大、不移動。
+    // 成核順序 n（以析出量 c 計）：前 5 顆在 c 0～0.07 零星出現，其餘陸續到 c≈0.85；先成核的長得較大。
+    const CRYSTALS = (() => {
+        const list = [], N = 58;
+        for (let i = 0; i < N; i++) {
+            const n = i < 5 ? i * .016 + sepRand(i, 271) * .01 : .07 + (i - 5) / (N - 6) * .78 + (sepRand(i, 272) - .5) * .03;
+            const wAt = EV.SAT_W * (1 - clamp(n, 0, 1));
+            const wl = levelFor(wAt);
+            // 大多在當時的水線（最先變濃、最先飽和）；一部分在皿底邊緣、一部分在水底的皿面上（都在水裡，不浮在水面）
+            const floorEdge = i % 4 === 1 && wl.r > 84;
+            const onFloor = i % 3 === 2 && i >= 5;
+            const r = floorEdge ? 76 + sepRand(i, 273) * 7
+                : onFloor ? Math.sqrt(sepRand(i, 277)) * Math.min(wl.r - 8, 74)
+                : Math.max(4, wl.r - 3 - sepRand(i, 274) * 9);
+            const ang = i * Math.PI * (3 - Math.sqrt(5)) + sepRand(i, 275) * .6;
+            list.push({ n: clamp(n, 0, .9), x: Math.cos(ang) * r, z: Math.sin(ang) * r, y: yOnBasin(r), s: 6.2 + 3 * (1 - n) + sepRand(i, 276) * 1.6 });
+        }
+        return list;
+    })();
+    EV.levelFor = levelFor;
+
     setGlobal('sepV3BuildStep3', function () {
         sepV3BuildBench();
         const topY = 184;
@@ -991,15 +1065,16 @@
         sepV3RegisterHitTarget('alcohol-lamp', V(lampX, 78, lampZ), 68, tr('拖曳酒精燈', 'Drag alcohol lamp'));
         // 蒸發皿
         const dish = queueDish(UP);
-        // 水：半徑同原本（116·water+8），但留在皿裡——半徑大於皿底時貼著皿壁的高度，小於皿底時是皿底一灘
-        const water = Math.max(.03, 1 - sepLab.heatProgress * 1.05);
-        if (water > .04 && dish) {
-            const R = 116 * water + 8;
-            const y = R >= 84 ? 192 + (R - 84) / 48 * 33 : 193.5;
-            const wr = Math.min(R, 84 + (y - 192) * 48 / 33) - 1;
+        // 水（1208 重做）：剩餘水量 w 由 C1Evap 算，水面高度依瓷皿實際容積換算——水位沿皿壁連續下降、水面圈連續縮小，最後在皿底中央縮成一小灘後乾掉
+        const hp = sepLab.heatProgress, water = EV.water(hp), cAmt = EV.crystal(hp);
+        const lvl = levelFor(water);
+        const residual = !sepLab.heating && hp >= EV.SAFE && hp < 1;
+        if (water > 0.0015 && dish) {
+            const wr = Math.max(2, lvl.r - 1);
+            const y = Math.max(lvl.y, 192.6);
             const F = frame(V(0, 0, 0), 0);
             const surf = ring(F, 40, () => ({ r: wr, y: y + 0.4 }));
-            const edge = ring(F, 40, () => ({ r: wr + 0.5, y: y + 1.4 }));
+            const edge = ring(F, 40, () => ({ r: wr + 0.5, y: y + 1.0 }));
             const pn = P(V(Math.cos(dish.thF) * wr, y, Math.sin(dish.thF) * wr)), pf = P(V(-Math.cos(dish.thF) * wr, y, -Math.sin(dish.thF) * wr));
             const bub = [];
             if (sepLab.heating) for (let i = 0; i < 9; i++) {
@@ -1007,10 +1082,12 @@
                 const t = sepRand(i, 843) * TAU + Math.floor(sepLab.time * 0.9 + sepRand(i, 842)) * 2.3, r = Math.sqrt(sepRand(i, 844)) * wr * 0.8;
                 bub.push({ p: P(V(Math.cos(t) * r, y + 0.8, Math.sin(t) * r)), k: ph });
             }
+            // 水愈少愈淺（顏色變淡），但一直看得到
+            const deep = clamp(0.35 + 0.65 * Math.sqrt(water), 0.35, 1);
             if (surf && edge && pn && pf) prim(dish.dMax + 0.3 + UP, ctx => {
                 ctx.save();
-                fillPoly(ctx, surf, grad(ctx, pn, pf, [[0, 'rgba(56,189,248,.45)'], [1, 'rgba(170,230,252,.55)']]));
-                strokePoly(ctx, edge, 'rgba(200,245,255,.85)', Math.max(0.8, 1.3 * dish.sc), true);
+                fillPoly(ctx, surf, grad(ctx, pn, pf, [[0, 'rgba(56,189,248,' + (0.5 * deep) + ')'], [1, 'rgba(170,230,252,' + (0.55 * deep + 0.1) + ')']]));
+                strokePoly(ctx, edge, 'rgba(200,245,255,.9)', Math.max(0.9, 1.5 * dish.sc), true);
                 bub.forEach(b => {
                     if (!b.p) return;
                     ctx.beginPath(); ctx.arc(b.p.x, b.p.y, Math.max(0.8, (1.5 + b.k * 3.5) * b.p.scale), 0, TAU);
@@ -1019,30 +1096,24 @@
                 ctx.restore();
             });
         }
-        if (sepLab.heatProgress > .52) {
-            // 1208：晶體在原地慢慢長大（老師指出原本像掉下來）——每顆位置固定，
-            // 從皿邊（液層最薄、最先飽和）開始成核，再往中央；尺寸由小慢慢變大。
-            const N = 40, hp = sepLab.heatProgress;
-            for (let i = 0; i < N; i++) {
-                const angle = i * Math.PI * (3 - Math.sqrt(5));
-                const rn = Math.sqrt((i + .5) / N);
-                const radius = 25 + rn * 90;
-                const start = .52 + (1 - rn) * .25 + sepRand(i, 244) * .04;
-                const grow = sepV3Clamp((hp - start) / .15, 0, 1);
-                if (grow <= 0) continue;
-                const ease = 1 - Math.pow(1 - grow, 2);
-                const basinFloorY = 192 + sepV3Clamp((radius - 84) / (132 - 84), 0, 1) * (225 - 192);
-                const crystalSize = (8 + sepRand(i, 243) * 2.5) * (.18 + .82 * ease);
-                sepV3QueueCrystalCube(Math.cos(angle) * radius, basinFloorY + 1, Math.sin(angle) * radius, crystalSize, -8 + UP);
-            }
-        }
-        if (sepLab.heating) {
-            // 水氣（白霧，位置與速度同原本）
-            for (let i = 0; i < 14; i++) {
+        // 晶體：飽和（c>0）之前一顆都沒有；之後每顆在自己的成核點原地長大（體積 ∝ 已長的比例，邊長取立方根）
+        if (cAmt > 0) CRYSTALS.forEach(cr => {
+            const f = clamp((cAmt - cr.n) / (1 - cr.n), 0, 1);
+            if (f <= 0) return;
+            const size = cr.s * Math.cbrt(f);
+            if (size < 1.6) return;
+            const under = water > 0.0015 && cr.y + size * 0.5 < Math.max(lvl.y, 192.6);
+            sepV3QueueCrystalCube(cr.x, cr.y + 0.6, cr.z, size, -8 + UP, under ? 0.8 : 1);
+        });
+        if (sepLab.heating || residual) {
+            // 水氣（白霧）：加熱時 14 團；停火後靠餘熱只剩少量、愈來愈淡
+            const nPuff = sepLab.heating ? 14 : Math.round(6 * clamp(water / 0.15, 0.2, 1));
+            const fade = sepLab.heating ? 1 : 0.6;
+            for (let i = 0; i < nPuff; i++) {
                 const rise = (sepLab.time * (25 + i) + i * 19) % 125;
-                const p = P(V(Math.sin(i * 1.7 + sepLab.time) * 76, 245 + rise, Math.cos(i * 2.1) * 45));
+                const p = P(V(Math.sin(i * 1.7 + sepLab.time) * 76 * clamp(lvl.r / 110, 0.3, 1), 245 + rise, Math.cos(i * 2.1) * 45));
                 if (!p) continue;
-                const r = Math.max(2, (7 + i % 4) * p.scale * 1.5), al = 0.2 * (1 - rise / 125) + 0.05;
+                const r = Math.max(2, (7 + i % 4) * p.scale * 1.5), al = (0.2 * (1 - rise / 125) + 0.05) * fade;
                 prim(p.depth - 4 + UP, ctx => {
                     const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
                     g.addColorStop(0, 'rgba(232,246,250,' + al + ')'); g.addColorStop(1, 'rgba(232,246,250,0)');

@@ -418,39 +418,149 @@
             : trx('食鹽離子＋水：通過', 'Salt ions + water: pass'), 150, 412, '#55e9ff', {pill: true});
     }
 
-    // ---------- 步驟 3：蒸發，離子靠近、開始析出 ----------
-    const slab = [];
-    for (let k = 0; k < 3; k++) for (let i = 0; i < 4; i++) slab.push({i, k, type: (i + k) % 2 === 0 ? 'Cl' : 'Na'});
-    slab.forEach(sl => { sl.p = project((sl.i - 1.5) * D * .85, 0, (sl.k - 1) * D * .85, 150, 372, 1); });
+    // ---------- 步驟 3：蒸發結晶（1208 重做；進度全由 sepLab.heatProgress → C1Evap 導出，與左邊巨觀同步） ----------
+    // ① 水分子一顆顆往上飛離，離子數不變、液體範圍縮小 → 愈來愈擠
+    // ② 飽和（剩 1/3 的水）：一對 Na⁺／Cl⁻ 靠在一起成為晶核
+    // ③ 析出量 c 每增加 1/24，就有一顆離子游到晶體表面接上（岩鹽交錯、Cl⁻ 約 Na⁺ 的 1.5 倍）
+    // ④ 水乾：24 顆離子全在晶格裡，只剩零星水氣
+    const EV_FALLBACK = {water: p => clamp(1 - p / .985, 0, 1), SAT_W: 1 / 3};
+    const ev = () => window.C1Evap || EV_FALLBACK;
+    const ev_c = p => { const E = ev(); const w = E.water(p); return w >= E.SAT_W ? 0 : clamp(1 - w / E.SAT_W, 0, 1); };
+    const D3 = 38, K3 = .92;            // 晶格間距、離子縮放
+    const FLOOR3 = 446;                 // 皿面（畫面最下方的瓷面）
+    const L3 = {nx: 4, ny: 3, nz: 2};
+    const lat3 = [];
+    for (let i = 0; i < L3.nx; i++) for (let j = 0; j < L3.ny; j++) for (let k = 0; k < L3.nz; k++) {
+        lat3.push({i, j, k, type: (i + j + k) % 2 === 0 ? 'Cl' : 'Na'});
+    }
+    (function () {
+        // 晶格擺在皿面上：底層 j=0 貼著皿面
+        lat3.forEach(l => { l.p = project((l.i - 1.5) * D3, (l.j - 1) * D3, (l.k - .5) * D3, 150, 0, 1); });
+        const lowest = Math.max(...lat3.map(l => l.p.y + (l.type === 'Na' ? R_NA : R_CL) * K3 * l.p.f));
+        lat3.forEach(l => { l.p.y += FLOOR3 - 2 - lowest; });
+        // 長晶順序：從皿面上中央的一對 Na⁺Cl⁻ 開始，依「離晶核最近、而且下面已經有東西撐著」往外一顆顆加
+        const seed = lat3.find(l => l.i === 1 && l.j === 0 && l.k === 0);
+        const placed = [seed];
+        seed.rank = 0;
+        const left = lat3.filter(l => l !== seed);
+        while (left.length) {
+            let best = -1, bs = Infinity;
+            left.forEach((l, n) => {
+                const nb = placed.filter(q => Math.abs(q.i - l.i) + Math.abs(q.j - l.j) + Math.abs(q.k - l.k) === 1).length;
+                if (!nb) return;
+                const supported = l.j === 0 || placed.some(q => q.i === l.i && q.k === l.k && q.j === l.j - 1);
+                const score = l.j * 6 + Math.abs(l.i - 1.5) * 1.4 + l.k * .8 - nb * 1.2 + (supported ? 0 : 20) + rand(l.i * 7 + l.j * 3 + l.k, 91) * .5;
+                if (score < bs) { bs = score; best = n; }
+            });
+            const l = left.splice(best, 1)[0];
+            l.rank = placed.length;
+            placed.push(l);
+        }
+    })();
+    const NI3 = lat3.length;            // 24 顆：Na⁺ 12、Cl⁻ 12
+
+    // 每顆離子：溶液中的相對位置（u,v）與接上晶體的時刻（以析出量 c 計）
+    lat3.forEach((l, n) => {
+        l.u = .06 + .88 * ((n * 0.618034 + rand(n, 51) * .3) % 1);
+        l.v = .05 + .9 * rand(n, 52);
+        l.ph = rand(n, 53) * Math.PI * 2;
+        l.z0 = (rand(n, 54) - .5) * 80;
+        l.cAt = l.rank === 0 ? 0 : l.rank === 1 ? .015 : .015 + (l.rank - 1) / (NI3 - 1) * .93;   // 開始游向晶體
+    });
+    const SWIM = .045;                  // 游過去所花的析出量
+    // 水分子 26 顆：第 n 顆在水量降到 e 時離開液面往上飛走；最後 2 顆留下來當零星水氣
+    const NW3 = 26;
+    const wat3 = Array.from({length: NW3}, (_, n) => ({
+        e: n < 2 ? -1 : .02 + .97 * ((n - 2 + rand(n, 61) * .6) / (NW3 - 2)),
+        u: rand(n, 62), v: rand(n, 63), ph: rand(n, 64) * Math.PI * 2, ang: rand(n, 65) * Math.PI * 2, z: (rand(n, 66) - .5) * 90
+    }));
+    function surfY(w) { return FLOOR3 - 6 - (100 + 266 * Math.pow(w, .8)); }   // 液面高度：w=1 → 74；w=1/3 → 約 225；w→0 → 340
+
     function step3(ctx, hp, time) {
+        const E = ev();
+        const w = E.water(hp), c = ev_c(hp);
+        const ys = surfY(w);
+        const liquid = w > .0015;
+        // 皿面（瓷）
+        ctx.save();
+        const fg = ctx.createLinearGradient(0, FLOOR3, 0, SC_BOT + 6);
+        fg.addColorStop(0, '#e9e5da'); fg.addColorStop(1, '#a9aca4');
+        ctx.fillStyle = fg; ctx.fillRect(0, FLOOR3, W, SC_BOT + 6 - FLOOR3);
+        // 液體（淡藍）：上緣就是液面，隨水量往下降
+        if (liquid) {
+            const top = ys - 6 * Math.min(1, w * 4);
+            const lg = ctx.createLinearGradient(0, top, 0, FLOOR3);
+            lg.addColorStop(0, 'rgba(85,190,240,.30)'); lg.addColorStop(1, 'rgba(56,150,220,.20)');
+            ctx.fillStyle = lg;
+            ctx.beginPath(); ctx.moveTo(0, FLOOR3);
+            for (let x = 0; x <= W; x += 10) ctx.lineTo(x, top + Math.sin(x * .05 + time * 2.2) * 2.2);
+            ctx.lineTo(W, FLOOR3); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = 'rgba(200,240,255,.7)'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let x = 0; x <= W; x += 10) { const yy = top + Math.sin(x * .05 + time * 2.2) * 2.2; x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }
+            ctx.stroke();
+        }
+        ctx.restore();
         const items = [];
-        const wl = 18 - hp * 15;
-        for (let i = 0; i < 18; i++) {
-            const alpha = clamp(wl - i, 0, 1);
-            if (alpha <= 0) continue;
-            const p = sepMicroParticles[i] || {x: 150, y: 200, phase: i};
-            const x = p.x + Math.sin(time + p.phase) * 4;
-            const y = 98 + (i % 6) * 46 - (1 - alpha) * 40;
-            items.push({z: -20, y, pre: c => water(c, x, y, p.phase + time * .4, .95, alpha * .9)});
-        }
-        const c = 1 - hp * .58;
-        const naSlots = slab.filter(s2 => s2.type === 'Na'), clSlots = slab.filter(s2 => s2.type === 'Cl');
-        let nNa = 0, nCl = 0;
-        for (let i = 0; i < 20; i++) {
-            const p = sepMicroParticles[i] || {x: 150, y: 200, phase: i, type: i % 2 ? 'Na' : 'Cl'};
-            const y0 = 92 + (p.y - 95) / 315 * 230;
-            let x = 150 + (p.x - 150) * c + Math.sin(time * .9 + p.phase) * 3;
-            let y = 210 + (y0 - 210) * c + Math.cos(time * .8 + p.phase) * 3;
-            let z = 0, sc = 1;
-            const slot = i < 12 ? (p.type === 'Na' ? naSlots[nNa++] : clSlots[nCl++]) : null;
-            if (slot) {
-                const m = smooth((hp - (.58 + i * .028)) / .06);
-                x = lerp(x, slot.p.x, m); y = lerp(y, slot.p.y, m); z = lerp(0, slot.p.z, m); sc = lerp(1, slot.p.f, m);
+        // 溶液中可以游動的範圍：液面以下；晶核出現後，游離離子留在晶體上方與兩側
+        const yTop = ys + 16;
+        const yMax = FLOOR3 - 16;
+        // 目前已長成的晶體範圍（只算已接上的離子）：游離離子不要和它重疊
+        let cb = null;
+        lat3.forEach(l => {
+            if (c < l.cAt + SWIM * .5) return;
+            const r = (l.type === 'Na' ? R_NA : R_CL) * K3 * l.p.f;
+            if (!cb) cb = {x0: 1e9, x1: -1e9, y0: 1e9};
+            cb.x0 = Math.min(cb.x0, l.p.x - r); cb.x1 = Math.max(cb.x1, l.p.x + r); cb.y0 = Math.min(cb.y0, l.p.y - r);
+        });
+        // 水分子
+        wat3.forEach((m, n) => {
+            const lv = m.e < 0 ? 0 : clamp((m.e - w) / .03, 0, 1);       // 0 還在水中 → 1 已飛走
+            if (lv >= 1) return;
+            let x, y, a;
+            if (m.e < 0 && !liquid) {                                   // 水乾後的零星水氣
+                x = 60 + m.u * 180 + Math.sin(time * .7 + m.ph) * 14; y = 110 + m.v * 90 + Math.cos(time * .6 + m.ph) * 10; a = .55;
+            } else {
+                const bx = 14 + m.u * (W - 28) + Math.sin(time * .9 + m.ph) * 6;
+                const by = lerp(yTop - 4, Math.max(yTop + 8, FLOOR3 - 14), m.v) + Math.cos(time * .8 + m.ph) * 4;
+                const lift = smooth(lv);
+                x = bx + Math.sin(lv * 6 + m.ph) * 10 * lift;
+                y = lerp(Math.min(by, Math.max(yTop + 8, FLOOR3 - 14)), SC_TOP - 10, lift);
+                a = .9 * (1 - lv * .85);
             }
-            const r = (p.type === 'Na' ? R_NA : R_CL) * .85 * sc;
-            items.push({z, x, y, r, type: p.type, alpha: 1, label: labelFor(p.type, r)});
-        }
+            const yy = y, xx = x;
+            items.push({z: m.z, y: yy, pre: cc => water(cc, xx, yy, m.ang + time * .5, .95, a)});
+        });
+        // 離子
+        lat3.forEach(l => {
+            const r0 = (l.type === 'Na' ? R_NA : R_CL) * K3;
+            let fx = 16 + r0 + l.u * (W - 32 - 2 * r0) + Math.sin(time * .95 + l.ph) * 5;
+            let fy = lerp(yTop + r0, Math.max(yTop + r0 + 4, yMax - r0), l.v) + Math.cos(time * .85 + l.ph) * 4;
+            // 晶體出現後，游離離子不要疊在晶體正面
+            if (cb && fy > cb.y0 - r0 - 2 && fx > cb.x0 - r0 && fx < cb.x1 + r0) fy = Math.max(yTop + r0, cb.y0 - r0 - 6 - l.v * 26);
+            const m = smooth((c - l.cAt) / SWIM);
+            const x = lerp(fx, l.p.x, m), y = lerp(fy, l.p.y, m) - Math.sin(Math.PI * m) * 8;
+            const z = lerp(l.z0, l.p.z, m), sc = lerp(1, l.p.f, m);
+            const r = r0 * sc;
+            const glow = m > 0 && m < 1 ? cc => {
+                cc.save(); cc.strokeStyle = 'rgba(253,224,71,' + (.85 * Math.sin(Math.PI * m)) + ')'; cc.lineWidth = 2.5;
+                cc.beginPath(); cc.arc(x, y, r + 4, 0, Math.PI * 2); cc.stroke(); cc.restore();
+            } : null;
+            items.push({z: m >= 1 ? z : z + 30, x, y, r, type: l.type, alpha: 1, label: labelFor(l.type, r), pre: glow});
+        });
+        ctx.save(); ctx.beginPath(); ctx.rect(0, SC_TOP, W, SC_BOT - SC_TOP); ctx.clip();
         paint(ctx, items);
+        ctx.restore();
+        // 晶格中的離子數
+        const inLat = lat3.filter(l => c >= l.cAt + SWIM * .95).length;
+        if (c > 0) drawTextBlock(ctx, trx('晶體中的離子：' + inLat + '／' + NI3, 'Ions in crystal: ' + inLat + '/' + NI3), 150, 88, '#fde047', {pill: true, min: 22, base: 22, maxLines: 1});
+    }
+    function step3Title(hp) {
+        const s = window.C1Evap ? window.C1Evap.stage(hp) : 1;
+        return s === 1 ? trx('水變少，離子變濃', 'Less water; ions get crowded')
+            : s === 2 ? trx('飽和了，離子開始排成晶格', 'Saturated: ions start a lattice')
+            : s === 3 ? trx('離子一顆顆接上，晶體長大', 'Ions join one by one; crystal grows')
+            : trx('水乾了，只剩食鹽晶體', 'Water gone; only salt crystal left');
     }
 
     // ---------- 主函式（覆蓋頁面 inline 的 sepDrawMicroView） ----------
@@ -477,10 +587,10 @@
             '2': sepLab.filterProgress <= .001
                 ? trx('尚未倒入：混合物仍在原燒杯', 'Before pouring: mixture remains in source beaker')
                 : trx('離子能通過濾紙孔隙', 'Ions pass through filter pores'),
-            '3': trx('水變少，離子距離縮短', 'Less water; ions move closer'),
+            '3': step3Title(sepLab.heatProgress),
             '4': trx('離子重新排列成晶格', 'Ions reorder into a lattice')
         };
-        drawTextBlock(ctx, titles[currentStep] || titles['1'], 150, 10, '#f2ecd9', {maxW: 284});
+        drawTextBlock(ctx, titles[currentStep] || titles['1'], 150, 10, '#f2ecd9', currentStep === '3' ? {maxW: 284, min: 22} : {maxW: 284});
 
         if (currentStep === '1') { step1(ctx, st.disp, time); drawLegend(ctx, 474, true); }
         else if (currentStep === '2') { step2(ctx, time); drawLegend(ctx, 474, true); }

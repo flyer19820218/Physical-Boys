@@ -2,7 +2,8 @@
  * concerntration_1.html 第 2 分頁「物理與化學性質」畫布 #propCanvas（960×540）。老師 2026-12-08 授權新增。
  * 定義全域 renderPropCanvas()（頁面唯一主迴圈 mainLoop 在 tab2 每格呼叫）；本檔不開自己的 requestAnimationFrame。
  * 主題：用「一根鐵釘」區分物理性質／化學性質、物理變化／化學變化。
- *   ① 物理性質：顏色光澤、硬度、磁性、導電性，一格一格出現——不必讓鐵變成別的物質就能觀察。
+ *   ① 物理性質：顏色光澤、長度（用尺量）、磁性、導電性，一格一格出現——不必讓鐵變成別的物質就能觀察或測量。
+ *     （老師 2026-12-08：純鐵釘其實容易敲彎，原「硬度」格改為「長度」。）
  *   ② 物理變化：彎折、敲扁、磨成鐵粉；放大看仍全是鐵原子 Fe。
  *   ③ 化學性質：鐵釘半浸在水中、接觸空氣，「幾天後」長出紅褐色、鬆脆、會剝落的鐵鏽。
  *   ④ 微觀對照：彎折只改排列形狀；生鏽時 Fe 與 O 結合成鐵鏽，鐵原子變少，產生新物質。
@@ -199,7 +200,7 @@
     /* ═════════ 第 1 步：物理性質（四格） ═════════ */
     const CARDS = [
         { x: 20, y: 40, name: ['顏色、光澤', 'Color & luster'], obs: ['銀灰色，有金屬光澤', 'Silver-gray, metallic shine'], t0: 0.4 },
-        { x: 490, y: 40, name: ['硬度', 'Hardness'], obs: ['小鎚不容易敲彎，很硬', 'A small hammer cannot easily bend it'], t0: 3.0 },
+        { x: 490, y: 40, name: ['長度', 'Length'], obs: ['用尺量得到：長 5 公分', 'Measured with a ruler: 5 cm long'], t0: 3.0 },
         { x: 20, y: 245, name: ['磁性', 'Magnetism'], obs: ['能被磁鐵吸引', 'Attracted by a magnet'], t0: 5.6 },
         { x: 490, y: 245, name: ['導電性', 'Conductivity'], obs: ['接上電池，燈泡會亮', 'In a circuit, the bulb lights up'], t0: 8.2 }
     ];
@@ -238,16 +239,49 @@
         c.fillStyle = g; c.fillRect(gx - 30, cy - 10, 60, 20); c.restore();
         star(c, gx, cy - 14, 12, '#ffffff', 0.5 + 0.5 * Math.sin(S.clock * 6));
     }
+    /* 長度：尺從右側滑入、0 刻度對齊釘頭；測量線（兩端小豎線）沿釘身拉到釘尖；讀數 5 cm 跳出、指示線閃動。
+     * 比例 1 cm = 64 px；釘頭外緣在 0、釘尖在 5 cm。 */
     function card2(c, cx, cy, lt) {
-        cy += 16;
-        anvil(c, cx, cy + 8, 300);
-        drawNail(c, nailPts(cx - 120, cy, 0, 240, 0), { w: 14 });
-        /* 鎚子每 1.2 秒敲一下：握把末端在右，敲下時握把水平、鎚面貼在釘身上緣 */
-        const ph = (Math.max(0, lt - 0.5) % 1.2) / 1.2;
-        const raise = lt < 0.5 ? 1 : (ph < 0.5 ? smooth(ph / 0.5) : 1 - smooth((ph - 0.5) / 0.5));
-        const len = 100, hh = 20;
-        hammer(c, cx + 128, cy - 7 - hh, Math.PI + raise * 0.26, len, hh);
-        if (ph < 0.15 && lt > 0.5) { star(c, cx + 28, cy - 12, 18, YEL, 1 - ph / 0.15); text(c, trx('叮！', 'Clink!'), cx - 70, cy - 36, { col: YEL, size: 22 }); }
+        const cd = CARDS[1], PXCM = 64;
+        const zx = cd.x + 30, tipX = zx + 5 * PXCM;          // 0 刻度、釘尖
+        const ny = cd.y + 76;                                 // 釘身中心線
+        const w = 12, th = Math.max(6, w * 0.6);              // drawNail 的釘頭厚度（往後長）
+        drawNail(c, nailPts(zx + th, ny, 0, tipX - zx - th, 0), { w, head: 26, tip: 20 });
+        /* 尺：0～6 cm，公分大刻度＋半公分中刻度＋毫米小刻度 */
+        const slide = 1 - smooth((lt - 0.2) / 1.0);
+        const ox = slide * 460, rT = cd.y + 92, rB = cd.y + 152;
+        c.save(); c.translate(ox, 0);
+        const rg = c.createLinearGradient(0, rT, 0, rB); rg.addColorStop(0, '#f3e3b3'); rg.addColorStop(1, '#d9c38a');
+        rr(c, zx - 16, rT, 6 * PXCM + 32, rB - rT, 5); c.fillStyle = rg; c.fill();
+        c.lineWidth = 1.5; c.strokeStyle = '#8a6f35'; c.stroke();
+        c.strokeStyle = '#2b2418'; c.lineCap = 'butt';
+        for (let mm = 0; mm <= 60; mm++) {
+            const x = zx + mm * PXCM / 10, len = mm % 10 === 0 ? 24 : (mm % 5 === 0 ? 16 : 9);
+            c.lineWidth = mm % 10 === 0 ? 2.2 : 1.3;
+            c.beginPath(); c.moveTo(x, rT); c.lineTo(x, rT + len); c.stroke();
+        }
+        for (let k = 0; k <= 6; k++) if (zx + k * PXCM + ox < cd.x + CW - 14) text(c, String(k), zx + k * PXCM, rT + 41, { align: 'center', size: 22, mono: true, w: 800, col: '#2b2418', shadow: false });
+        c.restore();
+        /* 測量線：沿釘身上方從 0 拉到釘尖 */
+        const g = smooth((lt - 1.4) / 1.2);
+        if (g > 0) {
+            const my = cd.y + 56, ex = lerp(zx, tipX, g);
+            c.save(); c.strokeStyle = YEL; c.lineWidth = 3; c.lineCap = 'round';
+            c.beginPath(); c.moveTo(zx, my - 8); c.lineTo(zx, my + 8); c.moveTo(ex, my - 8); c.lineTo(ex, my + 8);
+            c.moveTo(zx, my); c.lineTo(ex, my); c.stroke(); c.restore();
+        }
+        /* 讀數：跳出＋指示線閃動（釘尖對到尺上 5 cm） */
+        const r = lt - 2.7;
+        if (r > 0) {
+            const blink = 0.55 + 0.45 * Math.sin(S.clock * 6);
+            c.save(); c.globalAlpha *= blink; c.strokeStyle = YEL; c.lineWidth = 3; c.setLineDash([5, 4]);
+            c.beginPath(); c.moveTo(tipX, cd.y + 48); c.lineTo(tipX, rT + 28); c.stroke(); c.restore();
+            const pop = r < 0.25 ? 0.6 + 0.4 * smooth(r / 0.25) * 1.15 : (r < 0.4 ? lerp(1.06, 1, (r - 0.25) / 0.15) : 1);
+            c.save(); c.translate(tipX + 44, cd.y + 70); c.scale(pop, pop);
+            rr(c, -36, -18, 72, 36, 8); c.fillStyle = 'rgba(17,38,31,0.92)'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = YEL; c.stroke();
+            text(c, '5 cm', 0, 1, { align: 'center', size: 24, mono: true, w: 800, col: YEL, shadow: false });
+            c.restore();
+        }
     }
     function card3(c, cx, cy, lt) {
         const down = smooth(lt / 1.2) * 6;
@@ -720,8 +754,8 @@
     /* ───────── 頁面介面：步驟鈕、結果框 ───────── */
     const STEP_LBL = [['① 物理性質', '1 Physical'], ['② 物理變化', '2 Phys. change'], ['③ 生鏽', '3 Rusting'], ['④ 微觀對照', '4 Zoom in'], ['⑤ 歸類', '5 Sort']];
     const TXT = [
-        ["🔩 <strong class='hl-blue'>物理性質：</strong>鐵釘銀灰色、有金屬光澤、很硬、能被磁鐵吸引、會導電。這些都<span class='hl-green'>不需要發生化學變化</span>，用感官或儀器就能直接測知。",
-         "🔩 <strong class='hl-blue'>Physical properties:</strong> the nail is silver-gray and shiny, hard, attracted by a magnet and conducts electricity. All can be observed or measured directly <span class='hl-green'>without a chemical change</span>."],
+        ["🔩 <strong class='hl-blue'>物理性質：</strong>鐵釘銀灰色、有金屬光澤，用尺可以量出長度（5 公分），能被磁鐵吸引、會導電。這些都<span class='hl-green'>不需要發生化學變化</span>，用感官或儀器就能直接測知。",
+         "🔩 <strong class='hl-blue'>Physical properties:</strong> the nail is silver-gray and shiny, its length can be measured with a ruler (5 cm), it is attracted by a magnet and conducts electricity. All can be observed or measured directly <span class='hl-green'>without a chemical change</span>."],
         ["🔨 <strong class='hl-blue'>物理變化：</strong>把鐵釘彎折、敲扁、磨成鐵粉，只改變形狀與大小，<span class='hl-blue'>組成不變、沒有產生新物質</span>，仍然是鐵。",
          "🔨 <strong class='hl-blue'>Physical change:</strong> bending, flattening or grinding the nail only changes its shape and size; <span class='hl-blue'>the composition stays the same and no new substance forms</span> — it is still iron."],
         ["💧 <strong class='hl-pink'>化學性質：</strong>鐵在潮濕的空氣中容易與氧氣、水反應而生鏽。這種性質必須在<span class='hl-pink'>發生化學變化的過程中</span>才展現。鐵鏽紅褐色、鬆脆、易剝落，是和鐵不同的新物質。",

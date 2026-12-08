@@ -2688,7 +2688,7 @@
                     sepLab.heating = lampCentered;
                 } else if (sepLab.heating) {
                     sepLab.heating = false;
-                } else if (sepLab.heatProgress < .9) {
+                } else if (sepLab.heatProgress < (window.C1Evap ? window.C1Evap.SAFE : .9)) {
                     sepLab.heating = lampCentered;
                 }
             } else if (currentStep === '4') {
@@ -2767,10 +2767,12 @@
                                 : tr('沿玻棒倒入', 'Pour along glass rod');
                 primary.disabled = sepLab.filtering || filterComplete;
             } else if (currentStep === '3') {
-                const safeToStop = sepLab.heatProgress >= .76;
+                const EV = window.C1Evap;
+                const safeToStop = sepLab.heatProgress >= (EV ? EV.SAFE : .76);
+                const evStage = EV ? EV.stage(sepLab.heatProgress) : 1;
                 const lampCentered = Math.hypot(sepLab.lampX, sepLab.lampZ) < 62;
-                task.textContent = !sepLab.lampLit ? tr('點燃酒精燈', 'Light the alcohol lamp') : !lampCentered ? tr('把酒精燈移回蒸發皿正下方', 'Move the lamp beneath the basin') : sepLab.heating ? tr('觀察濃縮並適時移開火源', 'Watch concentration; remove heat in time') : safeToStop ? tr('利用餘熱完成析晶', 'Use residual heat to finish') : tr('把酒精燈移回皿下繼續加熱', 'Return the lamp beneath the basin');
-                evidence.textContent = sepLab.warning ? tr('過熱警示：晶體仍留在蒸發皿內', 'Overheat warning: crystals remain in the basin') : sepLab.lampLit&&!lampCentered ? tr('火源已移開，液體停止受熱', 'Heat source removed; heating has stopped') : safeToStop ? tr('食鹽晶體貼著蒸發皿析出', 'Salt crystallizes against the basin') : tr('水量下降、離子更密集', 'Water falls; ions crowd together');
+                task.textContent = !sepLab.lampLit ? tr('點燃酒精燈', 'Light the alcohol lamp') : !lampCentered ? tr('把酒精燈移回蒸發皿正下方', 'Move the lamp beneath the basin') : sepLab.heating ? (safeToStop ? tr('水只剩一點點，請停止加熱', 'Little water left: stop heating now') : tr('觀察濃縮並適時移開火源', 'Watch concentration; remove heat in time')) : evStage === 4 ? tr('水已蒸乾，取得食鹽晶體', 'Water gone; salt crystals obtained') : safeToStop ? tr('利用餘熱把剩下的水蒸乾', 'Let residual heat dry the rest') : tr('把酒精燈移回皿下繼續加熱', 'Return the lamp beneath the basin');
+                evidence.textContent = sepLab.warning ? tr('過熱警示：晶體仍留在蒸發皿內', 'Overheat warning: crystals remain in the basin') : sepLab.lampLit&&!lampCentered ? tr('火源已移開，液體停止受熱', 'Heat source removed; heating has stopped') : evStage === 4 ? tr('皿底留下白色食鹽晶體', 'White salt crystals remain in the basin') : evStage >= 2 ? tr('飽和了：晶體從皿邊慢慢長大', 'Saturated: crystals grow from the edge') : tr('水量下降、離子更密集', 'Water falls; ions crowd together');
                 property.textContent = tr('沸點高低差異', 'Different boiling points');
                 progress.textContent = Math.round(sepLab.heatProgress * 100) + '%';
                 primary.textContent = !sepLab.lampLit ? tr('點燃酒精燈', 'Light alcohol lamp') : !lampCentered ? tr('請拖曳酒精燈歸位', 'Drag lamp back into position') : sepLab.heating ? tr('停止加熱', 'Stop heating') : safeToStop ? tr('已停止加熱', 'Heating stopped') : tr('繼續加熱', 'Continue heating');
@@ -4196,7 +4198,7 @@
                     sepLab.lampX=sepV3Clamp(sepLab.lampX+delta.x,-285,285);
                     sepLab.lampZ=sepV3Clamp(sepLab.lampZ+delta.z,-185,185);
                     const centered=Math.hypot(sepLab.lampX,sepLab.lampZ)<62;
-                    sepLab.heating=sepLab.lampLit&&centered&&sepLab.heatProgress<.95;
+                    sepLab.heating=sepLab.lampLit&&centered&&sepLab.heatProgress<(window.C1Evap?window.C1Evap.WARN:.95);
                     updateSepUI();
                 } else if(sepWorld.dragMode==='sand-dish'||sepWorld.dragMode==='salt-dish') {
                     const delta=sepV3GroundDragDelta(dx,dy);
@@ -4333,11 +4335,15 @@
                     }
                 }
             }
-            if(currentStep==='3'&&sepLab.heating&&Math.hypot(sepLab.lampX,sepLab.lampZ)<62) {
-                sepLab.heatProgress=Math.min(1,sepLab.heatProgress+.00165);
-                if(sepLab.heatProgress>=.95) {
-                    sepLab.warning=true;
-                    sepLab.heating=false;
+            if(currentStep==='3') {
+                // 1208：蒸發結晶時間軸改由 conc1_sep3d_glass 的 C1Evap 控制（約 30 秒、停火後靠餘熱蒸乾）
+                if(window.C1Evap) window.C1Evap.tick();
+                else if(sepLab.heating&&Math.hypot(sepLab.lampX,sepLab.lampZ)<62) {
+                    sepLab.heatProgress=Math.min(1,sepLab.heatProgress+.00165);
+                    if(sepLab.heatProgress>=.95) {
+                        sepLab.warning=true;
+                        sepLab.heating=false;
+                    }
                 }
             }
             macroCtx.clearRect(0,0,macro.width,macro.height);
@@ -4465,15 +4471,15 @@
 <script defer src="assets/biology/lesson_quiz_static_1026_v1.js?v=20261029-opt"></script>
 <script defer src="assets/quiz/quiz_concerntration_1_1028_v1.js?v=20261028-q1"></script>
 <script src="assets/pen_tool_1031_v1.js?v=20261102-p4" defer></script>
-<script defer src="conc1_salt_lattice_1207_v1.js?v=20261208-a"></script>
+<script defer src="conc1_salt_lattice_1207_v1.js?v=20261208-evap1"></script>
 <script defer src="assets/chem_glass25d_1207_v1.js?v=20261208-a"></script>
 <script defer src="conc1_chroma_1207_v1.js?v=20261208-a"></script>
 <script defer src="assets/anim_progress_bar_1105_v1.js?v=20261105-a"></script>
-<script defer src="conc1_sep3d_glass_1207_v1.js?v=20261208-b"></script>
+<script defer src="conc1_sep3d_glass_1207_v1.js?v=20261208-evap1"></script>
 <script defer src="conc1_states_1208_v1.js?v=20261208-a"></script>
 <script defer src="conc1_boil_1208_v1.js?v=20261208-a"></script>
-<script defer src="conc1_props_1208_v1.js?v=20261208-b"></script>
-<script src="concerntration_1_tour_1207_v1.js?v=20261208-e"></script>
+<script defer src="conc1_props_1208_v1.js?v=20261208-c"></script>
+<script src="concerntration_1_tour_1207_v1.js?v=20261208-f"></script>
 <script src="assets/electrolyte_modes_1207_v1.js?v=20261207-c"></script>
 <script defer src="assets/site_fabs_1203_v1.js?v=20261207-a"></script>
 <script defer src="assets/tv_mode_1203_v1.js?v=20261203-a"></script>

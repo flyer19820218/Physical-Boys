@@ -25,7 +25,7 @@
         reset: call('c1PropsPlay', 1),
         steps: [
           { zh: '判斷關鍵：這個性質需要發生化學變化才看得到嗎？', en: 'Key test: does this property need a chemical change to show?', wait: 5, scroll: '#tab2 .concept-box' },
-          { zh: '物理性質：鐵釘銀灰色、有光澤、很硬、能被磁鐵吸引、會導電，不必讓鐵變成別的物質就能觀察', en: 'Physical properties: the nail is silver-gray, shiny, hard, magnetic and conducts — observed without turning iron into anything else', act: call('c1PropsPlay', 1), wait: 3, until: ok(() => C1Props.isDone(1)), scroll: '#propCanvas' },
+          { zh: '物理性質：鐵釘銀灰色、有光澤、可以用尺量出長度、能被磁鐵吸引、會導電，不必讓鐵變成別的物質就能觀察', en: 'Physical properties: the nail is silver-gray, shiny, its length can be measured with a ruler, it is magnetic and conducts — observed without turning iron into anything else', act: call('c1PropsPlay', 1), wait: 3, until: ok(() => C1Props.isDone(1)), scroll: '#propCanvas' },
           { zh: '物理變化：彎折、敲扁、磨成鐵粉，形狀大小改變，放大看仍全是鐵', en: 'Physical change: bending, flattening, grinding change shape and size; zoomed in it is still all iron', act: call('c1PropsPlay', 2), wait: 3, until: ok(() => C1Props.isDone(2)), scroll: '#propCanvas' },
           { zh: '化學性質：鐵釘半浸在水中、接觸空氣，幾天後長出紅褐色、鬆脆的鐵鏽；鐵容易與氧氣、水反應', en: 'Chemical property: a nail half in water and touching air grows reddish-brown, brittle rust in days; iron reacts easily with oxygen and water', act: call('c1PropsPlay', 3), wait: 3, until: ok(() => C1Props.isDone(3)), scroll: '#propCanvas' },
           { zh: '微觀對照：彎折只改排列形狀，全是鐵原子；生鏽時鐵和氧結合成鐵鏽，鐵原子變少，產生新物質', en: 'Zoom in: bending only reshapes the iron atoms; rusting joins iron with oxygen into rust, so iron is used up and a new substance forms', act: call('c1PropsPlay', 4), wait: 3, until: ok(() => C1Props.isDone(4)), scroll: '#propCanvas' },
@@ -52,7 +52,8 @@
           { zh: '攪拌，看食鹽變得看不見、細砂仍在', en: 'Stir: the salt disappears from sight, the sand remains', act: call('sepPrimaryAction'), wait: 3, until: ok(() => sepLab.stirPhase >= 1), scroll: '#sepMacroCanvas' },
           { zh: '步驟二：過濾，先確認漏斗頸貼緊杯壁', en: 'Step 2: filtration — first check the funnel stem touches the wall', act: () => { call('runSep', '2')(); call('sepPrimaryAction')(); }, wait: 4, scroll: '#sepMacroCanvas' },
           { zh: '沿玻璃棒倒入，細砂留在濾紙上、食鹽水流下', en: 'Pour along the rod: sand stays on the paper, salt water runs through', act: call('sepPrimaryAction'), wait: 4, until: ok(() => sepFilterComplete()), scroll: '#sepMacroCanvas' },
-          { zh: '步驟三：加熱蒸發，水先汽化，食鹽留下', en: 'Step 3: heat and evaporate — the water leaves first, the salt remains', act: () => { call('runSep', '3')(); call('sepPrimaryAction')(); }, wait: 4, until: ok(() => sepLab.heatProgress >= 0.9), scroll: '#sepMacroCanvas' },
+          { zh: '步驟三：加熱蒸發，水先汽化，食鹽留下', en: 'Step 3: heat and evaporate — the water leaves first, the salt remains', act: () => { call('runSep', '3')(); call('sepPrimaryAction')(); }, wait: 4, until: ok(() => sepLab.heatProgress >= (window.C1Evap ? window.C1Evap.SAFE + 0.04 : 0.9)), scroll: '#sepMacroCanvas' },
+          { zh: '水只剩一點點就停火，用餘熱把剩下的水蒸乾，白色食鹽晶體留在皿中', en: 'Stop heating when only a little water is left; residual heat dries the rest and white salt crystals remain', act: () => { if (sepLab.heating && (!window.C1Evap || sepLab.heatProgress >= window.C1Evap.SAFE)) call('sepPrimaryAction')(); }, wait: 4, until: ok(() => sepLab.heatProgress >= 1), scroll: '#sepMacroCanvas' },
           { zh: '步驟四：取得細砂與食鹽晶體', en: 'Step 4: collect the sand and the salt crystals', act: () => { call('runSep', '4')(); call('sepPrimaryAction')(); }, wait: 5, scroll: '#sepMacroCanvas' }
         ]
       },
