@@ -14,23 +14,33 @@
         reset: call('switchState', 'solid'),
         steps: [
           { zh: '先看定義：物質有質量也佔空間，能量不佔空間；物理變化沒有新物質，化學變化有', en: 'Definitions first: matter has mass and takes space; a physical change makes no new substance, a chemical change does', wait: 5, scroll: '.concept-box' },
-          { zh: '固態：水分子排成規則的晶格，只在原位微微震動', en: 'Solid: water molecules sit in a regular lattice and only vibrate in place', act: call('switchState', 'solid'), wait: 6, scroll: '#stateCanvas' },
-          { zh: '液態：分子排列變鬆散，可以流動', en: 'Liquid: the molecules loosen up and can flow', act: call('switchState', 'liquid'), wait: 6, scroll: '#stateCanvas' },
-          { zh: '氣態：分子彼此距離很遠，快速自由運動；三態變化都是物理變化', en: 'Gas: molecules are far apart and move freely and fast; all three states are physical changes', act: call('switchState', 'gas'), wait: 6, scroll: '#stateCanvas' }
+          { zh: '固態：冰裡的水分子排成六角形的規則晶格，空隙很大，只在原位微微振動', en: 'Solid: in ice, water molecules form a regular hexagonal lattice with large gaps and only vibrate in place', act: call('c1StatesPlay', 1), wait: 3, until: ok(() => C1States.isDone(1)), scroll: '#stateCanvas' },
+          { zh: '熔化：加熱後晶格從外圍一顆顆鬆開，分子靠近填補空隙，體積變小一點', en: 'Melting: with heat the lattice loosens from the outside in; molecules move closer and the volume shrinks a little', act: call('c1StatesPlay', 2), wait: 3, until: ok(() => C1States.isDone(2)), scroll: '#stateCanvas' },
+          { zh: '液態：分子緊密但不規則，可以互相滑動；形狀隨容器，體積固定', en: 'Liquid: molecules are close but irregular and slide past each other; shape follows the container, volume stays fixed', act: call('c1StatesPlay', 3), wait: 3, until: ok(() => C1States.isDone(3)), scroll: '#stateCanvas' },
+          { zh: '氣化：液面的分子脫離是蒸發，液體內部冒出氣泡是沸騰；氣泡裡也是水分子', en: 'Vaporizing: molecules leaving the surface is evaporation; bubbles forming inside the liquid is boiling — the bubbles hold water molecules too', act: call('c1StatesPlay', 4), wait: 3, until: ok(() => C1States.isDone(4)), scroll: '#stateCanvas' },
+          { zh: '氣態：分子距離很遠、快速亂動、充滿容器，可以被壓縮；從頭到尾都還是水分子，是物理變化', en: 'Gas: molecules are far apart, move fast at random, fill the container and can be compressed; they are still water molecules throughout — a physical change', act: call('c1StatesPlay', 5), wait: 3, until: ok(() => C1States.isDone(5)), scroll: '#stateCanvas' }
         ]
       },
       tab2: {
-        reset: () => {},
+        reset: call('c1PropsPlay', 1),
         steps: [
-          { zh: '判斷關鍵：這個性質需要發生化學變化才看得到嗎？', en: 'Key test: does this property need a chemical change to show?', wait: 6, scroll: '.concept-box' },
-          { zh: '對照表：顏色、熔點、密度是物理性質；可燃性、酸鹼性是化學性質', en: 'Table: color, melting point and density are physical; flammability and acidity are chemical', wait: 8, scroll: '.table-container' }
+          { zh: '判斷關鍵：這個性質需要發生化學變化才看得到嗎？', en: 'Key test: does this property need a chemical change to show?', wait: 5, scroll: '#tab2 .concept-box' },
+          { zh: '物理性質：鐵釘銀灰色、有光澤、很硬、能被磁鐵吸引、會導電，不必讓鐵變成別的物質就能觀察', en: 'Physical properties: the nail is silver-gray, shiny, hard, magnetic and conducts — observed without turning iron into anything else', act: call('c1PropsPlay', 1), wait: 3, until: ok(() => C1Props.isDone(1)), scroll: '#propCanvas' },
+          { zh: '物理變化：彎折、敲扁、磨成鐵粉，形狀大小改變，放大看仍全是鐵', en: 'Physical change: bending, flattening, grinding change shape and size; zoomed in it is still all iron', act: call('c1PropsPlay', 2), wait: 3, until: ok(() => C1Props.isDone(2)), scroll: '#propCanvas' },
+          { zh: '化學性質：鐵釘半浸在水中、接觸空氣，幾天後長出紅褐色、鬆脆的鐵鏽；鐵容易與氧氣、水反應', en: 'Chemical property: a nail half in water and touching air grows reddish-brown, brittle rust in days; iron reacts easily with oxygen and water', act: call('c1PropsPlay', 3), wait: 3, until: ok(() => C1Props.isDone(3)), scroll: '#propCanvas' },
+          { zh: '微觀對照：彎折只改排列形狀，全是鐵原子；生鏽時鐵和氧結合成鐵鏽，鐵原子變少，產生新物質', en: 'Zoom in: bending only reshapes the iron atoms; rusting joins iron with oxygen into rust, so iron is used up and a new substance forms', act: call('c1PropsPlay', 4), wait: 3, until: ok(() => C1Props.isDone(4)), scroll: '#propCanvas' },
+          { zh: '歸類：組成不變是物理，組成改變、產生新物質是化學；性質是特性，變化是過程', en: 'Sort: same composition is physical; changed composition and a new substance is chemical; a property is a trait, a change is a process', act: call('c1PropsPlay', 5), wait: 3, until: ok(() => C1Props.isDone(5)), scroll: '#propCanvas' },
+          { zh: '對照表：顏色、熔點、密度是物理性質；可燃性、酸鹼性是化學性質', en: 'Table: color, melting point and density are physical; flammability and acidity are chemical', wait: 8, scroll: '#tab2 .table-container' }
         ]
       },
       tab3: {
         reset: call('switchMatter', 'pure'),
         steps: [
-          { zh: '純物質：蒸餾水只有一種分子，沸騰時溫度固定', en: 'Pure substance: distilled water has one kind of molecule and boils at a fixed temperature', act: call('switchMatter', 'pure'), wait: 8, scroll: '#matterCanvas' },
-          { zh: '混合物：食鹽水含水和食鹽，沸騰時溫度不固定', en: 'Mixture: salt water contains water and salt, and its boiling temperature is not fixed', act: call('switchMatter', 'mix'), wait: 8, scroll: '#matterCanvas' },
+          { zh: '同樣的火、同時加熱蒸餾水和食鹽水，兩支溫度計一起上升', en: 'The same flame heats distilled water and salt water together; both thermometers rise', act: call('c1BoilPlay', 1), wait: 3, until: ok(() => C1Boil.isDone(1)), scroll: '#matterCanvas' },
+          { zh: '蒸餾水沸騰：冒出氣泡，溫度停在 100°C 不再上升，這就是固定沸點', en: 'Distilled water boils: bubbles form and the temperature stays at 100°C — a fixed boiling point', act: call('c1BoilPlay', 2), wait: 3, until: ok(() => C1Boil.isDone(2)), scroll: '#matterCanvas' },
+          { zh: '食鹽水沸騰：也冒出氣泡，但溫度還在慢慢上升，沸點不固定', en: 'Salt water boils too, but its temperature keeps creeping up — no fixed boiling point', act: call('c1BoilPlay', 3), wait: 3, until: ok(() => C1Boil.isDone(3)), scroll: '#matterCanvas' },
+          { zh: '放大看：沸騰時只有水分子跑到空氣中，鈉離子和氯離子留在杯裡，食鹽水愈來愈濃', en: 'Zoom in: only water molecules escape when boiling; sodium and chloride ions stay behind, so the salt water gets more concentrated', act: call('c1BoilPlay', 4), wait: 3, until: ok(() => C1Boil.isDone(4)), scroll: '#matterCanvas' },
+          { zh: '結論：純物質沸騰時溫度不變，混合物沸騰時溫度繼續升', en: 'Conclusion: a pure substance stays at one temperature while boiling; a mixture keeps rising', act: call('c1BoilPlay', 5), wait: 3, until: ok(() => C1Boil.isDone(5)), scroll: '#matterCanvas' },
           { zh: '常見分類清單：哪些是純物質，哪些是混合物', en: 'Common examples: which are pure substances and which are mixtures', wait: 6, scroll: '.table-container' }
         ]
       },
@@ -58,6 +68,6 @@
         ]
       }
     },
-    resetAll: () => { ['tab1', 'tab3', 'tab4', 'tab5'].forEach(k => { try { window.EL_TOUR.tabs[k].reset(); } catch (e) {} }); }
+    resetAll: () => { ['tab1', 'tab2', 'tab3', 'tab4', 'tab5'].forEach(k => { try { window.EL_TOUR.tabs[k].reset(); } catch (e) {} }); }
   };
 })();
