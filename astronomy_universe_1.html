@@ -643,24 +643,25 @@
     .floating-lang-container { top: 8px; right: 8px; padding: 6px; }
   }
 
-  /* ── 第六定律：單元封面（靜態圖，點一下進教材；畫面上不得有任何文字）── */
+  /* ── 第六定律：單元開場影片封面（播放宇宙尺度真實影像短片，可隨時點「進入教材」或播完自動進入）── */
   .intro-screen {
-    position: fixed; inset: 0; z-index: 20000; display: grid; place-items: center;
-    overflow: hidden; background: #11261f; cursor: pointer; isolation: isolate;
+    position: fixed; inset: 0; z-index: 20000; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; background: #04070d; isolation: isolate;
     transition: opacity .7s ease, visibility .7s ease;
   }
-  .intro-screen::before {
-    content: ""; position: absolute; inset: -3%; z-index: -4;
-    background: #11261f url("assets/covers/astronomy_universe_1_cover_v1.jpg")  center/cover no-repeat;
-    animation: introZoom 16s ease-out both;
+  .intro-screen .intro-video {
+    width: 100%; height: 100%; object-fit: contain; background: #04070d; display: block;
   }
-  .intro-screen::after {
-    content: ""; position: absolute; inset: 0; z-index: -2;
-    background: linear-gradient(180deg, rgba(1,11,11,.06) 30%, rgba(1,12,10,.26) 66%, rgba(1,12,10,.80) 100%);
+  .intro-skip-btn {
+    position: fixed; top: 20px; right: 24px; z-index: 20010;
+    padding: 12px 24px; border-radius: 999px; border: 2px solid #ffe066;
+    background: rgba(17, 38, 31, 0.88); color: #ffe066;
+    font-family: "Noto Sans TC", sans-serif; font-size: 20px; font-weight: 700;
+    cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    transition: transform .15s ease, background .15s ease, color .15s ease;
   }
+  .intro-skip-btn:hover { background: #ffe066; color: #11261f; transform: translateY(-2px); }
   .intro-screen.exiting { opacity: 0; visibility: hidden; pointer-events: none; }
-  @keyframes introZoom { from { transform: scale(1); } to { transform: scale(1.07); } }
-  @media (prefers-reduced-motion: reduce) { .intro-screen::before { animation: none; } }
 
   /* ── 全螢幕操作（上課投影）：畫布固定在右邊，按鍵在左邊一欄 ── */
   body.fs-lock { overflow: hidden; }
@@ -915,8 +916,6 @@
   .table-wrap .chalk-table.wide td:nth-child(6) { white-space: normal; min-width: 150px; }
 
   /* 封面 */
-  .intro-screen::before { background-position: 50% center; }
-
   /* 全螢幕畫布長寬比（build 自動產生） */
   #zm-stage { --ar: 1.7778; }
   #ly-stage { --ar: 1.7778; }
@@ -975,8 +974,13 @@
 <body>
 <a href="index.html" class="home-fab" aria-label="回首頁" title="回首頁 Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9a1 1 0 0 0 1 1H9a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1h2.5a1 1 0 0 0 1-1v-9"/></svg></a>
 <a href="index.html#earth" class="back-fab" aria-label="回單元總覽" title="回單元總覽 Back to overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></a>
-<div class="intro-screen" id="introScreen" onclick="introClick()" role="button" tabindex="0"
-     aria-label="點一下進入教材"></div>
+<div class="intro-screen" id="introScreen" role="dialog" aria-modal="true" aria-label="宇宙尺度與太陽系開場短片">
+  <video class="intro-video" id="introVideo" controls playsinline preload="metadata"
+         poster="assets/covers/astronomy_universe_1_intro_v1.jpg">
+    <source src="assets/covers/astronomy_universe_1_intro_v1.mp4" type="video/mp4">
+  </video>
+  <button type="button" class="intro-skip-btn" onclick="dismissIntro()" data-zh="進入教材 ▶" data-en="Enter Lesson ▶">進入教材 ▶</button>
+</div>
 
 <div class="floating-lang-container">
   <span class="lang-label">Language</span>
@@ -3254,15 +3258,22 @@
   function dismissIntro() {
     const el = document.getElementById('introScreen');
     if (!el || el.classList.contains('exiting')) return;
+    const vid = document.getElementById('introVideo');
+    if (vid) { try { vid.pause(); } catch (e) {} }
     el.classList.add('exiting');
     setTimeout(() => { if (el && el.parentNode) el.parentNode.removeChild(el); }, 750);
   }
   function introClick() { dismissIntro(); }
   window.addEventListener('DOMContentLoaded', () => {
-    const probe = new Image();
-    probe.onerror = () => { const el = document.getElementById('introScreen'); if (el && el.parentNode) el.parentNode.removeChild(el); };
-    probe.src = 'assets/covers/' + V5_UNIT + '_cover_v1.jpg';
+    const vid = document.getElementById('introVideo');
+    if (vid) {
+      vid.addEventListener('ended', () => dismissIntro());
+      vid.addEventListener('error', () => dismissIntro());
+    }
     auImg(ZM.MW);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('introScreen')) dismissIntro();
   });
   window.addEventListener('load', () => {
     v5Redraw();
